@@ -1,0 +1,17 @@
+{
+ "tag": "main",
+ "model": "qwen2.5:3b",
+ "options": {
+  "temperature": 0,
+  "seed": 42
+ },
+ "model_calls": 42,
+ "minutes": 45.8,
+ "documents": 42,
+ "conditions": [
+  "A",
+  "B",
+  "C_auto",
+  "C_review"
+ ]
+}

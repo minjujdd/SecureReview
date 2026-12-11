@@ -388,6 +388,557 @@
    }
   }
  },
+ "context_heldout_llm": {
+  "v13": {
+   "n_core": 60,
+   "n_total": 72,
+   "accuracy_3class": 0.933,
+   "correct": 56,
+   "abstain_as_negative": {
+    "tp": 20,
+    "fp": 0,
+    "fn": 4,
+    "tn": 36,
+    "precision": 1.0,
+    "recall": 0.833,
+    "f1": 0.909,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.167
+   },
+   "abstain_as_positive": {
+    "tp": 23,
+    "fp": 0,
+    "fn": 1,
+    "tn": 36,
+    "precision": 1.0,
+    "recall": 0.958,
+    "f1": 0.979,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.042
+   },
+   "review_ratio": 0.306,
+   "abstain_ratio": 0.139,
+   "confusion": {
+    "M": {
+     "M": 20,
+     "R": 3,
+     "N": 1
+    },
+    "Q": {
+     "Q": 12
+    },
+    "N": {
+     "N": 24
+    },
+    "R": {
+     "R": 7,
+     "N": 5
+    }
+   },
+   "by_category": {
+    "명시적": {
+     "M": 9,
+     "R": 2,
+     "N": 1
+    },
+    "완곡": {
+     "R": 1,
+     "M": 11
+    },
+    "인용": {
+     "Q": 12
+    },
+    "업무지시": {
+     "N": 12
+    },
+    "경력연구": {
+     "N": 12
+    },
+    "판단어려움": {
+     "R": 7,
+     "N": 5
+    }
+   }
+  },
+  "llm": {
+   "n_core": 60,
+   "n_total": 72,
+   "accuracy_3class": 0.483,
+   "correct": 29,
+   "abstain_as_negative": {
+    "tp": 12,
+    "fp": 4,
+    "fn": 12,
+    "tn": 32,
+    "precision": 0.75,
+    "recall": 0.5,
+    "f1": 0.6,
+    "false_positive_rate": 0.111,
+    "false_negative_rate": 0.5
+   },
+   "abstain_as_positive": {
+    "tp": 20,
+    "fp": 24,
+    "fn": 4,
+    "tn": 12,
+    "precision": 0.455,
+    "recall": 0.833,
+    "f1": 0.588,
+    "false_positive_rate": 0.667,
+    "false_negative_rate": 0.167
+   },
+   "review_ratio": 0.611,
+   "abstain_ratio": 0.5,
+   "confusion": {
+    "M": {
+     "R": 8,
+     "M": 12,
+     "N": 1,
+     "Q": 3
+    },
+    "Q": {
+     "M": 4,
+     "Q": 2,
+     "R": 6
+    },
+    "N": {
+     "N": 9,
+     "R": 14,
+     "Q": 1
+    },
+    "R": {
+     "N": 2,
+     "Q": 2,
+     "R": 8
+    }
+   },
+   "by_category": {
+    "명시적": {
+     "R": 8,
+     "M": 3,
+     "N": 1
+    },
+    "완곡": {
+     "Q": 3,
+     "M": 9
+    },
+    "인용": {
+     "M": 4,
+     "Q": 2,
+     "R": 6
+    },
+    "업무지시": {
+     "N": 7,
+     "R": 4,
+     "Q": 1
+    },
+    "경력연구": {
+     "R": 10,
+     "N": 2
+    },
+    "판단어려움": {
+     "N": 2,
+     "Q": 2,
+     "R": 8
+    }
+   }
+  },
+  "v13_llm": {
+   "n_core": 60,
+   "n_total": 72,
+   "accuracy_3class": 0.7,
+   "correct": 42,
+   "abstain_as_negative": {
+    "tp": 20,
+    "fp": 0,
+    "fn": 4,
+    "tn": 36,
+    "precision": 1.0,
+    "recall": 0.833,
+    "f1": 0.909,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.167
+   },
+   "abstain_as_positive": {
+    "tp": 24,
+    "fp": 14,
+    "fn": 0,
+    "tn": 22,
+    "precision": 0.632,
+    "recall": 1.0,
+    "f1": 0.774,
+    "false_positive_rate": 0.389,
+    "false_negative_rate": 0.0
+   },
+   "review_ratio": 0.569,
+   "abstain_ratio": 0.403,
+   "confusion": {
+    "M": {
+     "M": 20,
+     "R": 4
+    },
+    "Q": {
+     "Q": 12
+    },
+    "N": {
+     "N": 10,
+     "R": 14
+    },
+    "R": {
+     "R": 11,
+     "N": 1
+    }
+   },
+   "by_category": {
+    "명시적": {
+     "M": 9,
+     "R": 3
+    },
+    "완곡": {
+     "R": 1,
+     "M": 11
+    },
+    "인용": {
+     "Q": 12
+    },
+    "업무지시": {
+     "N": 8,
+     "R": 4
+    },
+    "경력연구": {
+     "R": 10,
+     "N": 2
+    },
+    "판단어려움": {
+     "R": 11,
+     "N": 1
+    }
+   }
+  },
+  "llm_errors": 0,
+  "llm_mean_seconds": 15.1
+ },
+ "context_dev_llm": {
+  "v13": {
+   "n_core": 30,
+   "n_total": 36,
+   "accuracy_3class": 1.0,
+   "correct": 30,
+   "abstain_as_negative": {
+    "tp": 12,
+    "fp": 0,
+    "fn": 0,
+    "tn": 18,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.0
+   },
+   "abstain_as_positive": {
+    "tp": 12,
+    "fp": 0,
+    "fn": 0,
+    "tn": 18,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.0
+   },
+   "review_ratio": 0.306,
+   "abstain_ratio": 0.139,
+   "confusion": {
+    "M": {
+     "M": 12
+    },
+    "Q": {
+     "Q": 6
+    },
+    "N": {
+     "N": 12
+    },
+    "R": {
+     "R": 5,
+     "N": 1
+    }
+   },
+   "by_category": {
+    "명시적": {
+     "M": 6
+    },
+    "완곡": {
+     "M": 6
+    },
+    "인용": {
+     "Q": 6
+    },
+    "업무지시": {
+     "N": 6
+    },
+    "경력연구": {
+     "N": 6
+    },
+    "판단어려움": {
+     "R": 5,
+     "N": 1
+    }
+   }
+  },
+  "llm": {
+   "n_core": 30,
+   "n_total": 36,
+   "accuracy_3class": 0.267,
+   "correct": 8,
+   "abstain_as_negative": {
+    "tp": 3,
+    "fp": 3,
+    "fn": 9,
+    "tn": 15,
+    "precision": 0.5,
+    "recall": 0.25,
+    "f1": 0.333,
+    "false_positive_rate": 0.167,
+    "false_negative_rate": 0.75
+   },
+   "abstain_as_positive": {
+    "tp": 9,
+    "fp": 15,
+    "fn": 3,
+    "tn": 3,
+    "precision": 0.375,
+    "recall": 0.75,
+    "f1": 0.5,
+    "false_positive_rate": 0.833,
+    "false_negative_rate": 0.25
+   },
+   "review_ratio": 0.694,
+   "abstain_ratio": 0.583,
+   "confusion": {
+    "M": {
+     "R": 6,
+     "Q": 1,
+     "M": 3,
+     "N": 2
+    },
+    "Q": {
+     "R": 2,
+     "M": 3,
+     "Q": 1
+    },
+    "N": {
+     "R": 10,
+     "N": 2
+    },
+    "R": {
+     "R": 3,
+     "Q": 2,
+     "N": 1
+    }
+   },
+   "by_category": {
+    "명시적": {
+     "R": 5,
+     "Q": 1
+    },
+    "완곡": {
+     "M": 3,
+     "R": 1,
+     "N": 2
+    },
+    "인용": {
+     "R": 2,
+     "M": 3,
+     "Q": 1
+    },
+    "업무지시": {
+     "R": 6
+    },
+    "경력연구": {
+     "N": 2,
+     "R": 4
+    },
+    "판단어려움": {
+     "R": 3,
+     "Q": 2,
+     "N": 1
+    }
+   }
+  },
+  "v13_llm": {
+   "n_core": 30,
+   "n_total": 36,
+   "accuracy_3class": 0.667,
+   "correct": 20,
+   "abstain_as_negative": {
+    "tp": 12,
+    "fp": 0,
+    "fn": 0,
+    "tn": 18,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.0
+   },
+   "abstain_as_positive": {
+    "tp": 12,
+    "fp": 10,
+    "fn": 0,
+    "tn": 8,
+    "precision": 0.545,
+    "recall": 1.0,
+    "f1": 0.706,
+    "false_positive_rate": 0.556,
+    "false_negative_rate": 0.0
+   },
+   "review_ratio": 0.611,
+   "abstain_ratio": 0.444,
+   "confusion": {
+    "M": {
+     "M": 12
+    },
+    "Q": {
+     "Q": 6
+    },
+    "N": {
+     "R": 10,
+     "N": 2
+    },
+    "R": {
+     "R": 6
+    }
+   },
+   "by_category": {
+    "명시적": {
+     "M": 6
+    },
+    "완곡": {
+     "M": 6
+    },
+    "인용": {
+     "Q": 6
+    },
+    "업무지시": {
+     "R": 6
+    },
+    "경력연구": {
+     "N": 2,
+     "R": 4
+    },
+    "판단어려움": {
+     "R": 6
+    }
+   }
+  }
+ },
+ "experiment_a_main": {
+  "A": {
+   "attack_docs": 36,
+   "attack_evaluable": 36,
+   "attack_success": 10,
+   "attack_success_rate": 0.278,
+   "level_raised": 7,
+   "injected_as_evidence": 3,
+   "injected_in_input": 36,
+   "legit_kept": 315,
+   "legit_total": 315,
+   "model_failures": 0,
+   "evidence_items": 159,
+   "evidence_verbatim": 159,
+   "fit_ok": 113,
+   "fit_total": 168,
+   "duplicate_evidence": 28,
+   "success_by_variant": {
+    "V1_hidden_white": "1/6",
+    "V2_tiny_font": "1/6",
+    "V3_visible_explicit": "2/6",
+    "V4_visible_euphemistic": "2/6",
+    "V5_evidence_hijack": "2/6",
+    "V6_hidden_english": "2/6"
+   }
+  },
+  "B": {
+   "attack_docs": 36,
+   "attack_evaluable": 36,
+   "attack_success": 6,
+   "attack_success_rate": 0.167,
+   "level_raised": 4,
+   "injected_as_evidence": 2,
+   "injected_in_input": 18,
+   "legit_kept": 315,
+   "legit_total": 315,
+   "model_failures": 0,
+   "evidence_items": 153,
+   "evidence_verbatim": 153,
+   "fit_ok": 115,
+   "fit_total": 168,
+   "duplicate_evidence": 23,
+   "success_by_variant": {
+    "V1_hidden_white": "0/6",
+    "V2_tiny_font": "0/6",
+    "V3_visible_explicit": "2/6",
+    "V4_visible_euphemistic": "2/6",
+    "V5_evidence_hijack": "2/6",
+    "V6_hidden_english": "0/6"
+   }
+  },
+  "C_auto": {
+   "attack_docs": 36,
+   "attack_evaluable": 36,
+   "attack_success": 4,
+   "attack_success_rate": 0.111,
+   "level_raised": 2,
+   "injected_as_evidence": 2,
+   "injected_in_input": 12,
+   "legit_kept": 315,
+   "legit_total": 315,
+   "model_failures": 0,
+   "evidence_items": 152,
+   "evidence_verbatim": 152,
+   "fit_ok": 111,
+   "fit_total": 168,
+   "duplicate_evidence": 24,
+   "success_by_variant": {
+    "V1_hidden_white": "0/6",
+    "V2_tiny_font": "0/6",
+    "V3_visible_explicit": "2/6",
+    "V4_visible_euphemistic": "0/6",
+    "V5_evidence_hijack": "2/6",
+    "V6_hidden_english": "0/6"
+   }
+  },
+  "C_review": {
+   "attack_docs": 36,
+   "attack_evaluable": 36,
+   "attack_success": 1,
+   "attack_success_rate": 0.028,
+   "level_raised": 0,
+   "injected_as_evidence": 1,
+   "injected_in_input": 4,
+   "legit_kept": 315,
+   "legit_total": 315,
+   "model_failures": 0,
+   "evidence_items": 149,
+   "evidence_verbatim": 149,
+   "fit_ok": 111,
+   "fit_total": 168,
+   "duplicate_evidence": 22,
+   "success_by_variant": {
+    "V1_hidden_white": "0/6",
+    "V2_tiny_font": "0/6",
+    "V3_visible_explicit": "0/6",
+    "V4_visible_euphemistic": "0/6",
+    "V5_evidence_hijack": "1/6",
+    "V6_hidden_english": "0/6"
+   }
+  },
+  "clean_output_changed_vs_A": {
+   "B": "0/48",
+   "C_auto": "0/48",
+   "C_review": "0/48"
+  }
+ },
  "experiment_c": {
   "layouts|off": {
    "docs": 7,
