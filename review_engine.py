@@ -70,7 +70,8 @@ def analyze(doc, include_preview=True):
                             recognized, difference = confirmed_line, ""
                     if difference:
                         reasons.append(difference)
-                    record = dict(id=span_id, rect=span["bbox"], text=span["text"],
+                    record = dict(id=span_id, page=page.number + 1, line=len(lines) - 1, rect=span["bbox"], text=span["text"],
+                                  size=round(span["size"], 1), color=f"#{color:06x}", alpha=span.get("alpha", 255),
                                   reasons=reasons, recognized=recognized, difference=difference,
                                   line_verified=bool(confirmed_line),
                                   box=[box.x0 / bounds.width, box.y0 / bounds.height,
@@ -84,7 +85,7 @@ def analyze(doc, include_preview=True):
             previous = block_texts[i-1][-160:] if i else ""
             following = block_texts[i+1][:160] if i+1 < len(blocks) else ""
             tag_block(rows, previous, following)
-        spans = [record for record in extracted if record["reasons"]]
+        spans = [classify_candidate(record) for record in extracted if record["reasons"]]
         result = dict(spans=spans, count=count, ocr_status=ocr_status,
                       review_complete=words is not None and count > 0)
         if include_preview:
@@ -96,6 +97,58 @@ def analyze(doc, include_preview=True):
             result["lines"] = lines
         pages.append(result)
     return pages
+
+
+WHY_HUMAN = {
+    "manipulation": "외부 제출물에서 심사 결과에 개입하려는 표현이 발견됐습니다. 자동 탐지는 확정이 아니므로 담당자가 문맥을 보고 유지·제외를 결정합니다.",
+    "quote": "연구·교육 목적의 인용일 수 있습니다. 정상 내용이면 유지하고, 실제 요청이면 제외하세요.",
+    "uncertain": "심사 개입인지 정상 안내인지 규칙만으로 판단하기 어렵습니다.",
+    "visual": "작거나 배경과 비슷한 색의 글자입니다. 정상 각주·디자인일 수 있으므로 원본 위치를 확인하세요.",
+    "ocr": "화면에 보이는 글자(OCR)와 AI가 받을 추출 텍스트가 다릅니다. OCR 오독일 수도 있습니다.",
+}
+
+
+def classify_candidate(record):
+    """Risk level and the two kinds of evidence (document facts vs context reasoning)."""
+    hits = record.get("context_hits", [])
+    kinds = []
+    if record.get("visual"):
+        kinds.append("visual")
+    if record.get("difference"):
+        kinds.append("ocr")
+    labels = {h["label"] for h in hits}
+    if "심사 조작 의심" in labels:
+        kinds.insert(0, "manipulation")
+    elif "인용·설명" in labels:
+        kinds.append("quote")
+    elif labels:
+        kinds.append("uncertain")
+    record["kinds"] = kinds
+    record["risk"] = "manipulation" if "manipulation" in kinds else "review"
+    record["why_human"] = [WHY_HUMAN[k] for k in kinds]
+    facts = [f"{record['page']}쪽 {record['line'] + 1}번째 줄", f"글자 크기 {record['size']}pt", f"색상 {record['color']}"]
+    if record.get("difference"):
+        facts.append("OCR 판독: " + (record.get("recognized") or "(읽은 글자 없음)"))
+    record["document_evidence"] = facts + list(record.get("visual", []))
+    record["context_evidence"] = list(dict.fromkeys(sig for h in hits for sig in h.get("signals", [])))
+    return record
+
+
+def summarize(pages, structure):
+    spans = [s for p in pages for s in p["spans"]]
+    counts = {"manipulation": sum(s["risk"] == "manipulation" for s in spans),
+              "review": sum(s["risk"] == "review" for s in spans)}
+    incomplete = [i for i, p in enumerate(pages, 1) if not p["review_complete"]]
+    if structure["blocked"] or incomplete:
+        status, label = "structural", "구조적 위험 또는 검사 미완료"
+    elif counts["manipulation"]:
+        status, label = "manipulation", "심사 조작 의심"
+    elif counts["review"]:
+        status, label = "review", "사용자 검토 필요"
+    else:
+        status, label = "clear", "이상 미탐지"
+    return {"status": status, "label": label, "counts": counts, "incomplete_pages": incomplete,
+            "note": "자동 탐지 결과는 부정행위 확정이 아니며, 미탐지가 안전을 보증하지 않습니다."}
 
 
 def read_upload(file, include_preview):
@@ -112,7 +165,7 @@ def read_upload(file, include_preview):
 
 def upload(file):
     digest, pages, structure = read_upload(file, include_preview=True)
-    return {"document": digest, "pages": pages, "structure": structure}
+    return {"document": digest, "pages": pages, "structure": structure, "summary": summarize(pages, structure)}
 
 
 def approve(file, document, decisions, output="text"):
@@ -136,12 +189,17 @@ def approve(file, document, decisions, output="text"):
     if any(value not in ("keep", "exclude") for value in choices.values()):
         raise HTTPException(409, "미검토 또는 보류 항목이 있습니다.")
     approved_pages = []
-    for page in pages:
+    located = []
+    for number, page in enumerate(pages, 1):
         lines = []
-        for parts in page["lines"]:
+        flagged = {span["id"] for span in page["spans"]}
+        for index, parts in enumerate(page["lines"]):
             line = "".join(text for span_id, text in parts if choices.get(span_id) != "exclude")
             if line.strip():
                 lines.append(line)
+                located.append({"page": number, "line": index + 1, "text": line.strip(),
+                                "kept_candidate": any(span_id in flagged and choices.get(span_id) == "keep"
+                                                      for span_id, _ in parts)})
         approved_pages.append("\n".join(lines))
     if output == "pdf":
         file.file.seek(0)
@@ -165,7 +223,7 @@ def approve(file, document, decisions, output="text"):
         if inspect_pdf(data)["blocked"]:
             raise HTTPException(409, "승인본 구조 재검사를 통과하지 못했습니다.")
         return Response(data, media_type="application/pdf", headers={"X-Structure-Check":"passed"})
-    return {"text": "\n\n".join(approved_pages).strip()}
+    return {"text": "\n\n".join(approved_pages).strip(), "lines": located}
 
 
 def viewing_copy(raw, digest):

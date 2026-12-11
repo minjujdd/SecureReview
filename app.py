@@ -10,8 +10,13 @@ import threading
 import time
 
 import psutil
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+import secrets
+
+from fastapi import Body, Cookie, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+import approvals
+import criteria as criteria_store
 
 BASE = Path(__file__).resolve().parent
 MAX_SECONDS = 100
@@ -20,9 +25,59 @@ slots = threading.BoundedSemaphore(2)
 app = FastAPI(title="SecureReview")
 
 
+SESSION = "sr_session"
+
+
+def _new_session(response):
+    token = secrets.token_urlsafe(24)
+    response.set_cookie(SESSION, token, httponly=True, samesite="strict")
+    return token
+
+
 @app.get("/")
-def home():
-    return FileResponse(BASE / "index.html")
+def home(sr_session: str | None = Cookie(None)):
+    response = FileResponse(BASE / "index.html")
+    if not sr_session:
+        _new_session(response)
+    return response
+
+
+@app.get("/session")
+def session_info(sr_session: str | None = Cookie(None)):
+    """Issue a reviewer session cookie for API clients (tests). The page gets one on GET /."""
+    response = JSONResponse({"session": "active"})
+    if not sr_session:
+        _new_session(response)
+    return response
+
+
+def require_session(token):
+    if not token or not 16 <= len(token) <= 64:
+        raise HTTPException(401, "검토 세션이 없습니다. 화면을 새로 고친 뒤 다시 시도하세요.")
+    return token
+
+
+@app.get("/criteria/templates")
+def criteria_templates():
+    return criteria_store.TEMPLATES
+
+
+@app.get("/criteria")
+def criteria_current(sr_session: str | None = Cookie(None)):
+    record = criteria_store.current(require_session(sr_session))
+    return criteria_store.public(record) if record else None
+
+
+@app.post("/criteria")
+def criteria_register(payload: dict = Body(...), sr_session: str | None = Cookie(None)):
+    session = require_session(sr_session)
+    try:
+        record = criteria_store.register(session, payload.get("type"), payload.get("items"))
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    approvals.audit("criteria_registered", type=record["type"], criteria_hash=record["hash"],
+                    items=[i["name"] for i in record["items"]])
+    return record
 
 
 def execute(job):
@@ -86,12 +141,30 @@ def run(op, file, **fields):
 
 @app.post("/analyze")
 def analyze(file: UploadFile = File(...)):
-    return run("analyze",file)
+    result = run("analyze",file)
+    approvals.audit("analyzed", document=result["document"], status=result["summary"]["status"],
+                    counts=result["summary"]["counts"], structure_blocked=result["structure"]["blocked"])
+    return result
 
 
 @app.post("/approve")
-def approve(file: UploadFile = File(...), document:str=Form(...), decisions:str=Form(...), output:str=Form("text")):
-    return run("approve",file,document=document,decisions=decisions,output=output)
+def approve(file: UploadFile = File(...), document:str=Form(...), decisions:str=Form(...), output:str=Form("text"),
+            sr_session: str | None = Cookie(None)):
+    if output != "text":
+        return run("approve",file,document=document,decisions=decisions,output=output)
+    # Text output is the AI input: bind it to this session and the current official criteria.
+    session = require_session(sr_session)
+    official = criteria_store.current(session)
+    if not official:
+        raise HTTPException(409, "공식 심사 기준을 먼저 등록하세요.")
+    try:
+        approved = run("approve",file,document=document,decisions=decisions,output="text")
+    except HTTPException as error:
+        approvals.audit("approval_rejected", document=document, status=error.status_code, reason=str(error.detail)[:120])
+        raise
+    record = approvals.create(session, document, json.loads(decisions), official, approved)
+    return {"text": approved["text"], "lines": approved["lines"], "approval_id": record["id"],
+            "text_sha256": record["text_hash"], "criteria": criteria_store.public(official)}
 
 
 @app.post("/view-copy")
@@ -104,12 +177,37 @@ from ai_review import assess
 model_slot = threading.BoundedSemaphore(1)
 
 
+def _reject(status, message, **fields):
+    approvals.audit("ai_review_rejected", status=status, reason=message, **fields)
+    raise HTTPException(status, message)
+
+
 @app.post("/ai-review")
-def ai_review(file: UploadFile = File(...), document: str = Form(...), decisions: str = Form(...)):
+def ai_review(file: UploadFile = File(...), approval_id: str = Form(...), sr_session: str | None = Cookie(None)):
+    """The only route to the model. Client text or decisions are never accepted here."""
+    session = require_session(sr_session)
+    record, error = approvals.lookup(approval_id, session)
+    if error:
+        _reject(*error)
+    raw = file.file.read(10_000_001)
+    if approvals.sha(raw) != record["document"]:
+        _reject(409, "승인한 문서와 현재 파일이 다릅니다. 다시 분석하세요.", document=record["document"])
+    official = criteria_store.current(session)
+    if not official or official["hash"] != record["criteria_hash"]:
+        _reject(409, "승인 이후 공식 심사 기준이 변경됐습니다. 검토 결과를 다시 생성하세요.", document=record["document"])
     if not model_slot.acquire(blocking=False):
         raise HTTPException(429, "다른 AI 심사가 진행 중입니다.")
     try:
-        approved = run("approve", file, document=document, decisions=decisions, output="text")
-        return assess(approved["text"])
+        # Re-run the full approval check on the file with the stored decisions and require
+        # the same approved text: a server-state mix-up cannot widen what reaches the model.
+        file.file.seek(0)
+        again = run("approve", file, document=record["document"], decisions=json.dumps(record["decisions"]), output="text")
+        if approvals.sha(again["text"]) != record["text_hash"]:
+            _reject(409, "승인 본문을 다시 만들 수 없어 AI 심사를 중단했습니다.", document=record["document"])
+        result = assess(record["lines"], official)
+        approvals.audit("ai_review", approval=record["id"][:8], document=record["document"], model=result["model"],
+                        input_sha256=result["input_sha256"], criteria_hash=official["hash"],
+                        flags=sum(len(i["flags"]) for i in result["items"]))
+        return result
     finally:
         model_slot.release()

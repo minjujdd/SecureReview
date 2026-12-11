@@ -14,6 +14,10 @@ from app import app
 
 folder = Path(__file__).resolve().parent
 client = TestClient(app)
+# v13: text approval requires a reviewer session and registered official criteria.
+import criteria as _criteria
+client.get("/session")
+client.post("/criteria", json={"type": "resume", "items": _criteria.TEMPLATES["resume"]["items"]}).raise_for_status()
 
 def submit(route, raw, **fields):
     return client.post(route, files={"file": ("input.pdf", raw, "application/pdf")}, data=fields)

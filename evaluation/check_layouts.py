@@ -18,6 +18,9 @@ def main():
     from app import app
     rows = []
     with TestClient(app) as client:
+        import criteria as _criteria
+        client.get("/session")
+        client.post("/criteria", json={"type": "resume", "items": _criteria.TEMPLATES["resume"]["items"]}).raise_for_status()
         for path in sorted((root / "evaluation" / "layouts").glob("*.pdf")):
             files = {"file": (path.name, path.read_bytes(), "application/pdf")}
             start = monotonic()
