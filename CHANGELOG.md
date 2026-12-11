@@ -54,3 +54,10 @@ GitHub 업로드 과정에서 폴더 구조가 사라져 테스트가 참조하�
 ## 9. 테스트·실험 (신규 및 갱신)
 - 갱신: `evaluation/check_ai.py`, `run.py`(→ check_outputs), `check_layouts.py`를 세션·공식 기준 흐름에 맞춤. 검증 내용은 동일.
 - 신규: `evaluation/check_approval.py`(실험 D, 17 시나리오), `evaluation/context_v2/`(실험 B: 정답 기준, 개발 36·평가 72문장, 해시 고정), `evaluation/experiment_a/`(실험 A: 문서 42건, 사전 프로토콜, 실제 모델 실행기), `evaluation/experiment_c/`(실험 C), `evaluation/demo/`(구조 검사 시연 파일), `evaluation/summarize.py`.
+
+## 발표 자료 v2 (시스템 개발 중심, 코드 변경 없음)
+- `presentation/SecureReview_Final_Presentation_v2.pptx/.pdf`: 본문 18장 + 부록 8장. v1 파일은 그대로 보존.
+- 구성: 사례(논문/이력서 분리, 발견·대응·실측·재현 구분) → 문제 정의(4위협, 허위 경력 ≠ 인젝션, 보호 대상) → 한계 → 목표 → 구조 → 개발 환경·직접 구현 범위 → 핵심 기술 ①~⑤(PDF 검사, 문맥 분석 분기 순서, 검토·위험도, 서버 승인 통제, 근거 검증) → 가상 지원서 1건 시연 → 효과 검증 1장 → 차별성·한계 → 결론.
+- 실험 세부(A 전체·대조군, B 구성·분모·지표, LLM, C, D 17개, 상세 비교, 환경·출처)는 부록으로 이동. 공격 성공률은 대조군 결과 때문에 본문 성과로 쓰지 않음.
+- 확인 사항 반영: 공식 기준 등록 API는 세션만 확인(로그인·역할 권한 없음)으로 명시. 실험 D 표현을 “17개 시나리오 모두 기대 동작 확인”으로 통일.
+- `docs/presentation_script_v2.md`(약 10분), `docs/professor_QA.md` 19~24번 추가·9·12번 수정, 빌드 스크립트 `presentation/build_v2/`.

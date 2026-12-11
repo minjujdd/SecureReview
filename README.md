@@ -80,7 +80,7 @@ python evaluation/summarize.py         # evaluation/results/summary.json
 | A 실제 모델(qwen2.5:3b, 문서 42건) | 주입 문장의 AI 입력 포함 36→4건(v13+모의 검토), 정상 줄 315/315 보존. 사전 정의 공격 성공 10/36→1/36. 단, 중립 문장 대조군에서도 4/12 근거 수준 상승 → 상승은 주입 효과로 단정 불가 |
 | B 문맥 분석(고정된 평가 72문장) | 조작 탐지 v12 0/24 → v13 20/24, 정상·인용 오탐 2/36 → 0/36. LLM 보조 분류기는 정상 문장 검토 부담 증가로 미채택 |
 | C 정상 정보 보존 | 정상 서식 7종 후보 28→1, 숨은 지시 18/18 탐지 유지 |
-| D 승인 통제 | API 직접 호출 17개 시나리오 통과, 거부 요청 12건에서 모델 호출 0건 |
+| D 승인 통제 | API 직접 호출 17개 시나리오 모두 기대 동작 확인, 모델 호출 전 차단 12건에서 호출 0회 |
 
 ## 검증 환경
 Windows 11 + WSL2 Ubuntu 22.04, Intel i7-1165G7(GPU 미사용), WSL 메모리 7GB, Python 3.10.6, PyMuPDF 1.26.6, pypdf 6.21.4, Tesseract 4.1.1(kor+eng), Ollama 0.40.21, qwen2.5:3b(CPU, temperature 0, seed 42). Tesseract 버전 차이로 OCR 후보 수가 팀의 macOS 측정과 일부 다르다(5개 정상 이력서 서식: macOS v10 0개, 이 환경 1개).
