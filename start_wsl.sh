@@ -10,7 +10,13 @@ if ! curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; 
   OLLAMA_HOST=127.0.0.1:11434 nohup ollama serve >/tmp/ollama.log 2>&1 &
   sleep 3
 fi
-[ -x .venv/bin/python ] || python3 -m venv .venv
-.venv/bin/python -m pip install -q -r requirements.txt
-echo "SecureReview v13 주소: http://127.0.0.1:$port  (Windows 브라우저에서도 열림)"
-exec .venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port "$port"
+PY=${PY:-.venv/bin/python}
+if [ "$PY" = ".venv/bin/python" ]; then
+  [ -x .venv/bin/python ] || python3 -m venv .venv
+  .venv/bin/python -m pip install -q -r requirements.txt
+fi
+"$PY" manage.py init-db
+# 데모 계정·문서(가상)는 데모 환경에서만: SECUREREVIEW_DEMO=1 ./start_wsl.sh
+if [ "${SECUREREVIEW_DEMO:-0}" = "1" ]; then "$PY" manage.py seed-demo --with-documents; fi
+echo "SecureReview v14 주소: http://127.0.0.1:$port  (Windows 브라우저에서도 열림)"
+exec "$PY" -m uvicorn app:app --host 127.0.0.1 --port "$port"

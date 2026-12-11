@@ -5,3 +5,4 @@ PyMuPDF==1.26.6
 pypdf==6.21.4
 psutil>=5.9,<8
 httpx>=0.27,<1
+argon2-cffi>=23.1,<26

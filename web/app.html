@@ -1,0 +1,25 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecureReview · AI 문서 심사 보안 플랫폼</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/app.css"></head>
+<body>
+<div class="shell">
+<aside>
+<div class="brand"><b>SecureReview</b><span id="roleLabel">AI 문서 심사 보안 플랫폼</span></div>
+<nav id="nav"></nav>
+<div class="me"><b id="meName"></b><span id="meScope" class="muted" style="color:#b9d3cc"></span><p><button id="logout" class="link" style="color:#fff">로그아웃</button></p></div>
+</aside>
+<main id="view"><p class="muted">불러오는 중…</p></main>
+</div>
+<dialog id="keepDialog">
+<div class="head">심사 조작 의심 문구를 AI 입력에 유지합니다</div>
+<div class="body">
+<p class="quote" id="keepText"></p>
+<p class="notice">이 문구는 AI 심사 결과에 영향을 줄 수 있습니다. 유지하면 승인 본문에 포함되어 로컬 모델에 전달되며, AI가 이 문장을 근거로 고르면 결과에 별도 경고가 표시됩니다. 자동 분류는 부정행위 확정이 아닙니다.</p>
+<label for="keepReason">원문 유지 사유 <span class="muted">(10자 이상, 서버에 저장·보고서에 기록)</span></label>
+<textarea id="keepReason" maxlength="500"></textarea>
+<label style="font-weight:400"><input type="checkbox" id="keepAck"> 이 문구가 AI 심사에 영향을 줄 수 있다는 위험을 이해했습니다.</label>
+<p id="keepErr" class="err"></p>
+</div>
+<div class="foot"><button id="keepCancel">취소</button><button id="keepOk" class="danger">위험을 확인하고 유지</button></div>
+</dialog>
+<script src="/static/app.js"></script>
+</body></html>

@@ -14,3 +14,9 @@ downloads/
 *_검토완료.pdf
 *_열람본.pdf
 data/
+
+# v14 runtime data (accounts, uploads, database) — never commit
+data/securereview.db*
+data/uploads/
+data/demo/
+__pycache__/

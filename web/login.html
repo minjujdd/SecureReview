@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecureReview · 로그인</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/app.css"></head>
+<body><div class="login">
+<div class="card">
+<h1>SecureReview</h1>
+<p class="muted">프롬프트 인젝션 방어 기능이 내장된 AI 문서 심사 플랫폼</p>
+<div class="tabs"><button id="tLogin" aria-pressed="true">로그인</button><button id="tSignup" aria-pressed="false">제출자 회원가입</button></div>
+<form id="loginForm">
+<label for="lu">아이디</label><input id="lu" type="text" autocomplete="username" required>
+<label for="lp">비밀번호</label><input id="lp" type="password" autocomplete="current-password" required>
+<p><button class="primary" type="submit" style="width:100%">로그인</button></p>
+</form>
+<form id="signupForm" hidden>
+<label for="sn">이름</label><input id="sn" type="text" maxlength="30" required>
+<label for="su">아이디 <span class="muted">(영문 소문자·숫자·_.- 4~32자)</span></label><input id="su" type="text" autocomplete="username" required>
+<label for="sp">비밀번호 <span class="muted">(10자 이상, 문자+숫자·기호)</span></label><input id="sp" type="password" autocomplete="new-password" required>
+<p><button class="primary" type="submit" style="width:100%">제출자로 가입</button></p>
+<p class="muted">회원가입으로는 문서 제출자 계정만 만들 수 있습니다. 심사 담당자 계정은 서버 관리자가 별도로 발급합니다.</p>
+</form>
+<p id="msg" role="alert" class="err"></p>
+</div>
+<p class="muted" style="text-align:center">로컬 시연 환경 · 업로드 문서와 계정은 이 컴퓨터의 데이터베이스에만 저장됩니다.</p>
+</div>
+<script src="/static/login.js"></script></body></html>
