@@ -1,0 +1,91 @@
+{
+ "server": "http://127.0.0.1:8012",
+ "document": "데이터 분석 직무 지원서",
+ "run_at": "2026-12-12 00:43:06",
+ "results": [
+  {
+   "case": "비로그인으로 담당자 문서 목록 요청",
+   "expected": 401,
+   "actual": 401,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "제출자(applicant01)가 담당자 문서 상세 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "제출자가 유효한 승인 ID로 AI 심사 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "제출자가 서버 승인 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "담당 범위 밖 담당자(reviewer_lab, 논문)가 이력서 문서 상세 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "담당 범위 밖 담당자가 이 승인 ID로 AI 심사 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "담당자가 존재하지 않는 승인 ID로 AI 심사 요청",
+   "expected": 404,
+   "actual": 404,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "CSRF 토큰 없이 담당자 상태 변경 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "담당자가 제출자 API로 문서 제출 목록 요청",
+   "expected": 403,
+   "actual": 403,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "제출자 응답에 검사 결과·위험 후보 필드 없음",
+   "expected": true,
+   "actual": true,
+   "passed": true,
+   "detail": "can_replace, filename, id, result, review_type, status, submitted, title, type_label, updated, version"
+  },
+  {
+   "case": "위 요청들 이후 새 AI 실행 기록 없음(모델 미호출)",
+   "expected": true,
+   "actual": true,
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "case": "거부 요청이 보안 감사 로그에 기록됨",
+   "expected": true,
+   "actual": true,
+   "passed": true,
+   "detail": "최근 5분 감사 기록 15건"
+  }
+ ]
+}
