@@ -1,3 +1,43 @@
+# CHANGELOG — v13 → v14 (AI 문서 심사 보안 플랫폼)
+
+작업 브랜치: `improve/final-presentation`(로컬, 원격 push 안 함). v13 기능·실험 결과·문서·발표 자료(v1, v2)는 그대로 두고 확장했다.
+
+## 1. 무엇이 바뀌었나
+| 구분 | v13 | v14 |
+|---|---|---|
+| 형태 | 담당자 한 명이 PDF 한 건을 올려 검사·승인·AI 심사하는 단일 화면 | 제출자와 심사 담당자가 분리된 다중 사용자 웹 플랫폼 |
+| 사용자 식별 | 세션 쿠키(무작위 식별자)만 | 로그인(argon2id 해시), 역할(submitter/reviewer), 담당 범위(심사 유형) |
+| 저장 | 메모리(재시작 시 소실), 감사 로그 JSONL | SQLite(WAL): 사용자·세션·기준 버전·문서·결정·승인·AI 결과·최종 의견·알림·이력·감사 로그 |
+| 문서 흐름 | 업로드 즉시 검사, 결과는 화면에만 | 제출 → 대기열 검사 → 위험도 저장 → 담당자 자동 배정 → 알림 → 검토 → 승인 → AI → 최종 검토 → 결과 공개 |
+| 검토 결정 | 승인 요청에 화면의 결정을 함께 보냄 | 후보별 결정을 즉시 서버에 저장, 승인 시 서버 저장값만 사용, 결정이 바뀌면 기존 승인 즉시 무효화 |
+| 조작 의심 문구 유지 | 단순 선택 | 재확인 창(사유 10자 이상 + 위험 확인), 서버에서도 검증(없으면 422), 승인 기록·보고서에 사유 저장, AI가 그 문장을 근거로 쓰면 별도 경고 |
+| 공식 기준 | 세션별 등록, 덮어쓰기 | 심사 유형별 버전 관리(작성자·해시), 변경 시 해당 유형의 기존 승인 무효화 + 알림 |
+| 승인 기록 | 세션×문서 해시×결정×기준 해시×본문 해시 | + 담당자 ID, 파일 버전, 결정 사유 포함 해시, 기준 버전, 모델 입력 해시, 상태(valid/superseded/invalidated) |
+| AI 결과 | 항목·근거 문장·근거 수준 | + 짧은 AI 해석(원문과 구분, 원문에 없는 수치·인용이 있으면 숨김), 부족 이유, 담당자 확인 사항, 유지된 조작 의심 문장 사용 경고 |
+| 결과 관리 | 없음 | 최종 의견(개정 이력), 제출자 공개 결과, 문서별 이력 타임라인, HTML 보고서, 보안 감사 로그 화면 |
+
+## 2. 추가 파일
+- `db.py`, `auth.py`, `platform_api.py`, `scanner.py`(app.py에서 분리), `manage.py`
+- `web/login.html·login.js·app.html·app.js·app.css`
+- `evaluation/check_platform.py`(실험 E), `evaluation/testauth.py`(테스트용 임시 DB·담당자 로그인), `evaluation/run_regression.sh`
+- `evaluation/demo/build_demo_v14.py`, `contest_clean.pdf`, `resume_ambiguous.pdf`, `run_demo_server.sh`
+- `docs/screenshots/v14/`(실제 서비스 캡처)
+
+## 3. 바뀐 파일
+- `app.py`: 플랫폼 라우터 포함, `/static` 제공, 시작 시 DB 초기화와 미완료 검사 재개, 보안 헤더(CSP `script-src 'self'`, X-Frame-Options, nosniff, `/api` no-store). v13 API(`/analyze`, `/approve`, `/ai-review` 등)는 **담당자 로그인 필수**로 바꾸고 세션 식별자는 로그인 세션 해시를 사용. 익명 `/session` 제거.
+- `index.html`(v13 화면): `/workbench`에서 담당자만 사용, 요청마다 CSRF 토큰 전송, “저장되지 않음” 표시.
+- `ai_review.py`: `assess_v14` 추가(기존 `assess`는 실험 A 재현을 위해 그대로).
+- `criteria.py`: 항목 정리 함수 `clean_items` 분리(동작 동일).
+- `evaluation/check_ai.py·check_approval.py·run.py·check_layouts.py·ko_context/run_eval.py`: 임시 DB에서 담당자로 로그인한 뒤 같은 시나리오 실행(판정 기준은 변경 없음).
+- `requirements.txt`: `argon2-cffi`. `start_wsl.sh`: `init-db` 실행, `SECUREREVIEW_DEMO=1`일 때 데모 데이터.
+
+## 4. 검증
+- 회귀: check_approval 17/17, check_ai·check_outputs·check_line 통과(v14 코드에서 재실행).
+- 실험 E(`evaluation/results/platform_tests.json`): 64/64. 첫 실행은 63/64였다. ‘승인 이후 검토 결정 변경’ 케이스가 같은 결정(제외→제외)을 다시 보내 서버가 변경 없음으로 처리했기 때문이며, 테스트를 실제 변경(제외→보류)으로 고친 뒤 통과했다(서버 코드 수정 없음).
+- 실제 모델 종단 실행: 데모 서비스에서 브라우저로 제출→검토→승인→AI 심사(qwen2.5:3b, CPU 273초)→최종 검토→공개를 1회 실행해 화면을 캡처했다. 통계적 성능 평가가 아니다.
+
+---
+
 # CHANGELOG — v12 → v13
 
 작업 브랜치: `improve/final-presentation` (로컬, 원격 push 안 함). 원본 v12는 `main` 브랜치와 `../original_v12_snapshot/`에 그대로 보존.
