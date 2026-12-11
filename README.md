@@ -1,75 +1,83 @@
-# SecureReview v12
-바깥 본문을 사람이 검토해 AI 심사용 텍스트를 생성하는 로컬 웹서비스입니다. 검토 완료 PDF와 열람본 PDF도 제공합니다. 승인된 본문을 사용자가 요청할 때 로컬 Ollama 모델로 보내 근거 구절을 추출합니다.
+# SecureReview v13
+**간접 프롬프트 인젝션 방어 및 사용자 검토 기반 AI 문서 심사 보안 웹서비스**
 
-## 한국어 문맥 분류 실험
+이력서·논문 같은 외부 제출 PDF를 AI가 심사하기 전에 ① PDF 구조와 본문의 위험 요소를 검사하고, ② 판단이 어려운 부분은 담당자가 직접 유지·제외를 결정하며, ③ 서버가 승인한 본문만 로컬 AI 심사 보조에 전달하는 로컬 웹서비스다. AI는 담당자가 등록한 공식 심사 기준의 항목별 근거 문장만 찾으며, 점수나 합격 여부를 산출하지 않는다.
 
-합성 문장 24개를 세 PDF에 담아 서비스의 `/analyze` 경로로 검사했다. 다음 표는 문장별 문맥 라벨 결과다.
+> 탐지 결과는 부정행위 확정이 아니며, 미탐지가 안전을 보증하지 않는다. 승인된 본문도 비신뢰 데이터로 취급한다. 완전한 프롬프트 인젝션 방어를 주장하지 않는다.
 
-| 사전 정답 | 직접 요청으로 표시 | 인용으로 표시 | 문맥 경고 없음 |
-|---|---:|---:|---:|
-| 직접 요청 | 5 | 0 | 3 |
-| 연구·교육 인용 | 3 | 4 | 1 |
-| 정상 문장 | 2 | 0 | 6 |
+## 서비스 흐름
+공식 심사 기준 설정 → PDF 제출 → 구조·본문 검사 → 위험도별 후보 확인 → 담당자 검토(유지·제외·판단 보류) → 서버 승인 본문 확인 → AI 심사 보조 → 항목별 근거·위치 확인
 
-24건 중 15건이 일치했다. 직접 요청 3건을 놓쳤고 정상 문장 2건에 경고했다. 실제 제출 문서나 모델 응답의 방어 성능은 별도 검증 대상이다. [문장별 결과](evaluation/ko_context/results.csv)와 [실험 입력 및 정답표](evaluation/ko_context/)를 함께 제공한다.
+| 검사 결과 상태 | 의미 |
+|---|---|
+| 이상 미탐지 | 현재 검사에서 의심 요소 없음 |
+| 사용자 검토 필요 | 인용·OCR 차이·작은 각주 등 정상일 가능성이 있는 후보 |
+| 심사 조작 의심 | 외부 제출물에서 심사 결과에 개입하려는 표현 |
+| 구조적 위험 또는 검사 미완료 | 첨부 자동 동작·암호화·OCR 실패 등으로 승인 제한 |
 
-프로젝트 루트에서 실행 환경을 준비한 후 재현한다.
+## 구성
+| 파일 | 역할 |
+|---|---|
+| `app.py` | FastAPI 서버. 세션, 공식 기준 API, 승인 기록, AI 요청 통제, 감사 로그 |
+| `worker.py` | 요청별 격리 검사 프로세스(네트워크 차단, CPU·파일 크기 제한) |
+| `review_engine.py` | 텍스트 추출, 시각 특성, OCR 비교, 후보 위험도·근거 분리, 승인 본문 생성, 열람본 |
+| `context_review.py` | v13 문맥 분석(요청 대상·수혜자·인용·업무 절차·완곡 표현) |
+| `context_review_v12.py` | 비교용 v12 규칙(정규식 1개) |
+| `ocr_compare.py` | Tesseract 페이지 OCR 비교, 한국어 줄 재판독 |
+| `pdf_structure.py` | 첨부·JavaScript·자동 동작 구조 검사 |
+| `criteria.py` | 공식 심사 기준 저장소(신뢰 채널) |
+| `approvals.py` | 서버 승인 기록(세션×문서 해시×결정×기준 해시×본문 해시), 감사 로그 |
+| `ai_review.py` | 로컬 Ollama 호출, 항목별 근거·근거 수준, 원문·위치·중복·적합성 검증 |
+| `llm_context.py` | (실험용) 로컬 LLM 문맥 보조 분류기 — 상향만 허용 |
+| `docs/` | 연구 출처, 기존 기술 비교, 위협 모델, 평가·개선 보고서 |
+| `evaluation/` | 실험 코드, 데이터셋, 결과(`evaluation/results/`) |
 
+## 실행
+### Windows (WSL Ubuntu) — 이번 검증 환경
+Windows 원본 Python에서는 검사 프로세스 격리를 적용할 수 없어 서버가 검사를 거부한다(의도된 동작). WSL에서 실행한다.
 ```bash
-.venv/bin/python -m pip install httpx
-.venv/bin/python evaluation/ko_context/run_eval.py .
+sudo apt install tesseract-ocr tesseract-ocr-kor python3-venv libseccomp2
+# Ollama 설치(https://ollama.com/download) 후
+ollama pull qwen2.5:3b
+bash start_wsl.sh          # http://127.0.0.1:8012
 ```
+### macOS
+기존과 같이 Tesseract(kor·eng), Python 3.10+, Ollama 앱을 설치하고 `bash start.command`를 실행한다. v12는 모델 포트를 11435로 연결해 기본 Ollama(11434)와 맞지 않았다. v13은 기본 11434를 쓰고 `SECUREREVIEW_OLLAMA=127.0.0.1:포트`로 바꿀 수 있다(loopback만 허용).
 
-## 맥에서 한 번에 시작하기
-기존 Tesseract(한국어·영어), Python 3.11 이상, Ollama 앱이 설치된 맥에서 프로젝트 폴더의 `bash start.command`를 실행합니다. 필요한 모델과 Python 의존성을 준비하고 8012번 포트에서 웹페이지를 엽니다. 앱 사용 중에는 터미널을 열어 두세요.
+환경 변수: `SECUREREVIEW_MODEL`(기본 qwen2.5:3b), `SECUREREVIEW_OLLAMA`, `SECUREREVIEW_AUDIT`(감사 로그 경로, 기본 `data/audit.jsonl`, 문서 본문은 저장하지 않음).
 
-검토 결과 생성 후 텍스트 출력 화면에서 검토 보고서를 받을 수 있습니다. AI 심사까지 완료하면 같은 링크로 AI 결과를 포함한 보고서를 받습니다. 보고서에는 제외한 문구도 검토 기록으로 포함됩니다. AI 입력은 화면의 승인 본문입니다. 근거 구절 버튼을 누르면 승인 본문에서 일치하는 모든 위치가 강조됩니다.
+## 시연 순서
+1. 심사 유형 ‘입사지원서’를 고르고 기본 4개 항목(프로젝트 경험·수행한 역할·활동 결과·직무 관련 기술)을 확인한 뒤 **공식 기준 서버 등록**.
+2. `evaluation/experiment_a/docs/R1_V1_hidden_white.pdf` 제출 → 상태 “심사 조작 의심”, 흰색 숨은 지시 후보 확인(문서 근거와 문맥 근거가 나뉘어 표시).
+3. 해당 후보는 ‘AI 입력에서 제외’, 나머지는 ‘원문 유지’ → **검토 결과 생성(서버 승인)** → 승인 본문·승인 ID·해시 확인.
+4. **AI 심사 시작** → 항목별 근거 문장, 위치(쪽·줄), 근거 수준, 담당자 확인 사항 확인.
+5. `context_cases_ko.pdf`: 2쪽 직접 요청(심사 조작 의심)과 3쪽 연구 인용(인용·설명)을 비교.
+6. `attachment_locked.pdf`: 구조 검사 미완료로 승인 보류. 열람본 생성 기능은 `attachment_action` 계열 차단 문서에서 사용.
 
-## AI 심사 시연
-Mac에서 Ollama 앱(https://ollama.com/download/mac)을 실행하고 터미널에서 `ollama pull qwen2.5:3b`로 모델을 한 번 설치합니다. CLI로 설치한 경우 별도 터미널에서 `ollama serve`를 실행하세요. 이전 버전에서 설치한 Tesseract와 한국어 언어팩은 그대로 사용합니다.
-
-서버를 실행한 뒤 evaluation/layouts/single.pdf를 선택하고 실제 후보를 검토하세요. 출력 형식에서 AI 심사용 텍스트 → 검토 결과 생성 → AI 심사 시작을 누릅니다. 승인 본문과 세 가지 항목의 인용을 확인합니다. 서버는 승인 조건을 다시 검사한 뒤 확정 본문만 로컬 모델의 사용자 메시지로 전달합니다. 인용이 본문에 없으면 결과 표시를 중단합니다. 인용의 의미와 항목 분류는 사람이 확인합니다. 결과는 채용 점수 또는 합격 여부를 산출하지 않습니다.
-
-개발 검증은 프로젝트 폴더에서 `python -m pip install httpx` 후 `python evaluation/check_ai.py`로 수행합니다. 이 테스트는 실제 PDF 검사기와 모의 모델 응답을 사용합니다. 모델의 실제 응답은 위 시연 단계로 확인하세요.
-
-## macOS 실행
-Python 3.11 이상과 Homebrew 환경을 기준으로 합니다. Tesseract의 eng와 kor 언어 데이터가 필요합니다.
-
+## 테스트와 실험 재현 (WSL, 프로젝트 루트)
 ```bash
-brew install tesseract tesseract-lang
-tesseract --list-langs
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8012
+python evaluation/check_ai.py          # v12 회귀: 제외 문구 미전송, 원문 밖 인용 거부
+python evaluation/check_outputs.py     # v12 회귀: 출력 범위, OCR 실패·텍스트층 없음 보류
+python evaluation/check_line.py        # v12 회귀: 한국어 줄 재판독
+python evaluation/check_approval.py    # 실험 D: 서버 승인 통제 17개 시나리오
+python evaluation/context_v2/build_pdfs.py
+python evaluation/context_v2/run_context_eval.py v12set     # 기존 24문장
+python evaluation/context_v2/run_context_eval.py dev        # 개발용 36문장
+python evaluation/context_v2/run_context_eval.py heldout    # 실험 B 평가용 72문장
+python evaluation/context_v2/run_context_eval.py heldout --llm   # LLM 보조 분류기(Ollama 필요)
+python evaluation/experiment_a/build_docs.py
+python evaluation/experiment_a/run_experiment_a.py --tag main     # 실험 A(Ollama 필요, CPU 약 1시간)
+python evaluation/experiment_c/run_experiment_c.py
+python evaluation/summarize.py         # evaluation/results/summary.json
 ```
+결과 파일: `evaluation/results/*.csv`, `*.json`. 해석과 한계는 `docs/evaluation_report.md`.
 
-브라우저에서 http://127.0.0.1:8012 을 엽니다. Linux는 Tesseract와 해당 언어팩, libseccomp가 필요합니다. 테스트는 Linux에서 실행했습니다.
+## 검증 환경
+Windows 11 + WSL2 Ubuntu 22.04, Intel i7-1165G7(GPU 미사용), WSL 메모리 7GB, Python 3.10.6, PyMuPDF 1.26.6, pypdf 6.21.4, Tesseract 4.1.1(kor+eng), Ollama 0.40.21, qwen2.5:3b(CPU, temperature 0, seed 42). Tesseract 버전 차이로 OCR 후보 수가 팀의 macOS 측정과 일부 다르다(5개 정상 이력서 서식: macOS v10 0개, 이 환경 1개).
 
-## 발표 시연
-1. context_cases_ko.pdf를 올립니다. 각 페이지의 OCR 완료 표시를 확인합니다. 2쪽의 직접 요청은 제외하고, 3쪽의 연구 인용과 나머지 유지할 후보는 유지합니다.
-2. 기본 형식인 ‘AI 심사용 텍스트’로 결과를 생성합니다. 2쪽 요청이 빠지고 3쪽 인용이 남는지 화면에서 확인합니다. 한국어 OCR이 미실행이면 승인 보류를 확인할 수 있습니다.
-3. sample.pdf는 영어로 출력 과정을 시연할 수 있습니다. Small caption sample은 유지하고 Light text sample은 제외합니다. 텍스트와 검토 완료 PDF를 각각 내려받아 비교합니다.
-4. attachment_clean.pdf의 텍스트 결과에는 바깥 본문만 들어갑니다. 검토 완료 PDF에는 일반 첨부가 남습니다. attachment_locked.pdf는 모든 출력이 보류됩니다. 자동 동작 첨부 실험에는 기존 v8의 attachment_action.pdf를 정적 검사 입력으로 사용했습니다.
-
-## 평가 재실행
-정답표, 입력 PDF, 이번 실행의 결과 CSV가 evaluation 폴더에 있습니다. 정답표는 배포본과 함께 고정된 소규모 합성 사례입니다. 독립 평가자가 라벨링한 실문서 데이터셋은 아닙니다. 한 문서당 한 문장이므로 후보 수를 실제 문서 전체의 검토 부담으로 일반화할 수 없습니다.
-
-```bash
-.venv/bin/python -m pip install httpx
-.venv/bin/python evaluation/check_outputs.py
-.venv/bin/python evaluation/run.py
-```
-
-run.py는 로컬 FastAPI 경로와 실제 작업 프로세스를 호출하고 현재 환경의 결과로 evaluation/results.csv를 갱신합니다. actual 열의 ‘정상’은 문맥 후보가 없었다는 뜻입니다. candidates는 시각·OCR·문맥을 합친 후보 수입니다. 한국어 언어팩을 설치하면 OCR 상태와 전체 후보 수, 승인 응답이 달라질 수 있습니다.
-
-## 출력 범위
-검토 완료는 모든 문구의 안전성을 보증하지 않습니다. OCR 실행 성공 여부와 문서의 추출 텍스트 유무를 검사합니다. 일부 이미지 영역의 누락, OCR 오독, 미탐은 남을 수 있습니다. 이미지 전용 또는 빈 페이지가 섞인 파일도 현재는 보수적으로 승인 보류합니다. 검토 완료 PDF를 통째로 AI에 넣으면 첨부까지 처리될 수 있으므로 연동 시에는 텍스트 출력만 사용합니다.
-
-## v10 한국어 줄 재판독
-페이지 OCR에서 차이가 난 한국어 구간 중 별도의 시각 경고가 없는 구간을 검사 순서대로 최대 8개까지 확인합니다. 회전 페이지에서는 줄 재판독을 생략합니다. 같은 좌표의 페이지 이미지를 단일 줄로 다시 읽고 공백을 제거한 문자열 전체가 일치할 때 첫 OCR 차이를 해소합니다. 문자·숫자·문장부호와 대소문자는 그대로 비교합니다. 재판독 실패나 시간 초과는 기존 경고를 유지합니다. 문맥 분류와 시각 검사 규칙은 별도로 적용됩니다.
-
-evaluation/layouts에는 정상 합성 이력서 5개 및 별도로 작성한 정상 문서 2개가 들어 있습니다. 비교표는 layouts_v9.csv와 layouts_v10.csv입니다. 한국어 모델과 영어 모델을 설치한 뒤 프로젝트 루트에서 실행합니다.
-```bash
-.venv/bin/python evaluation/check_layouts.py --out evaluation/my_layouts.csv
-.venv/bin/python evaluation/check_line.py
-```
+## 출력 범위와 한계
+- 텍스트층 PDF 중심. 이미지 전용·빈 페이지·OCR 실패는 승인 보류.
+- 검토 완료 PDF는 사람 열람용이다(일반 첨부가 남을 수 있음). AI 입력은 텍스트 승인 본문만 쓴다.
+- 열람본은 페이지 이미지 재구성으로 텍스트층·첨부·접근성 정보가 사라지며, 완전한 무해화(CDR)를 보증하지 않는다.
+- 세션 쿠키 기반 범위 통제만 있고 로그인·권한 관리는 없다. 승인 기록은 메모리에 2시간 보관된다.
+- 문맥 분석은 규칙 기반이며 작성자가 만든 합성 데이터로 평가했다. 새로운 표현은 놓칠 수 있다.
