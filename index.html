@@ -1,267 +1,184 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SecureReview · 문서 검토</title>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SecureReview · AI 문서 심사 보안</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#173633;font:16px/1.55 system-ui,sans-serif}header{background:#143c38;color:white;padding:16px max(5vw,20px);font-size:22px;font-weight:700}main{max-width:1150px;margin:auto;padding:28px 20px}h1{font-size:28px;margin:0 0 12px}button,select,input{font:inherit}button,select{cursor:pointer;padding:6px 10px;border:1px solid #a7bcb7;border-radius:6px;background:white;color:inherit}button[aria-pressed=true]{border-color:#20675e;background:#dff4ed}article,aside{background:white;border:1px solid #cedbd6;border-radius:12px;padding:18px;min-width:0}section{display:grid;grid-template-columns:1.7fr 1fr;gap:16px}section[hidden]{display:none}figure{position:relative;margin:12px 0 0}img{width:100%;display:block}#mark{position:absolute;border:2px solid #ac4708;background:#ffa84050;pointer-events:none}h2{margin:0 0 12px;font-size:19px}.item{width:100%;text-align:left;margin:4px 0;overflow-wrap:anywhere}.item small{display:block;color:#805119}#status{min-height:1.5em}@media(max-width:680px){section{grid-template-columns:1fr}aside{grid-row:1}}
-button:disabled{opacity:.45;cursor:default}.decision{margin-bottom:12px}#preview{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}#approved{margin-top:16px}#extracted{max-height:360px;overflow:auto}#extracted button{display:block;text-align:left;width:100%;margin:4px 0;overflow-wrap:anywhere}#extracted .different{background:#fff2dc;border-color:#bc8342}#extracted small{display:block}hr{border:0;border-top:1px solid #cedbd6;margin:20px 0}#structure{margin-bottom:16px;overflow-wrap:anywhere}#structList:empty{display:none}</style><header>SecureReview · v12</header><main><h1>PDF 문서 검토</h1><label>PDF 선택 <input id="file" type="file" accept=".pdf,application/pdf"></label><p id="status" role="status">텍스트층 PDF · 최대 20페이지, 10MB</p><article id="structure" hidden><h2>PDF 내부 구조 검사</h2><strong id="structStatus"></strong><ul id="structList"></ul><div id="viewTools" hidden><button id="makeView">열람본 만들기</button> <a id="getView" hidden>열람본 PDF 다운로드</a><p id="viewStatus" role="status"></p></div></article><section hidden><article><label>원문 페이지 <select id="page"></select></label><figure><img alt="선택한 PDF 페이지"><div id="mark" hidden></div></figure></article><aside><h2>이 페이지의 추출 텍스트</h2><p id="ocrStatus"></p><div id="extracted"></div><hr><h2>검토 후보</h2><div id="list"></div><p id="progress" role="status"></p><label>출력 형식 <select id="format"><option value="text">AI 심사용 텍스트</option><option value="pdf">검토 완료 PDF</option></select></label> <button id="approve" disabled>검토 결과 생성</button><p id="error" role="alert"></p></aside></section><article id="approved" hidden><h2 id="resultTitle"></h2><p id="scope"></p><pre id="approvedText" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p><a id="download">다운로드</a></p><iframe id="preview" title="승인된 PDF 미리보기" style="width:100%;height:75vh;border:0"></iframe><p><a id="reportDownload" hidden>검토 보고서 다운로드 (.txt)</a></p><div id="aiPanel" hidden><hr><h2>AI 심사 보조</h2><button id="aiStart">AI 심사 시작</button><p id="aiStatus" role="status"></p><div id="aiOutput"></div></div></article></main>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#173633;font:15px/1.55 system-ui,"Noto Sans KR",sans-serif}
+header{background:#143c38;color:#fff;padding:14px max(4vw,20px);display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}header b{font-size:21px}header span{opacity:.8;font-size:14px}
+nav{display:flex;gap:6px;padding:10px max(4vw,20px);background:#e3ece9;border-bottom:1px solid #cedbd6;flex-wrap:wrap;font-size:13px}
+nav span{padding:4px 10px;border-radius:999px;background:#fff;border:1px solid #cedbd6;color:#5b716d}nav span.on{background:#20675e;color:#fff;border-color:#20675e}nav span.done{background:#dff4ed;color:#173633}
+main{max-width:1280px;margin:auto;padding:20px}h2{margin:0 0 10px;font-size:18px}h3{margin:12px 0 6px;font-size:15px}
+.card{background:#fff;border:1px solid #cedbd6;border-radius:12px;padding:16px 18px;margin-bottom:16px;min-width:0}.card[hidden],section[hidden]{display:none}
+.step{display:inline-block;background:#143c38;color:#fff;border-radius:6px;font-size:12px;padding:1px 7px;margin-right:6px;vertical-align:2px}
+button,select,input{font:inherit}button,select{cursor:pointer;padding:5px 10px;border:1px solid #a7bcb7;border-radius:6px;background:#fff;color:inherit}button.primary{background:#20675e;color:#fff;border-color:#20675e}button:disabled{opacity:.45;cursor:default}
+input[type=text]{padding:5px 8px;border:1px solid #a7bcb7;border-radius:6px;width:100%}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e1e9e6;padding:6px 8px;text-align:left;vertical-align:top}th{font-size:13px;color:#5b716d;font-weight:600}
+.muted{color:#5b716d;font-size:13px}.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.badge{display:inline-block;border-radius:5px;padding:1px 7px;font-size:12px;margin:1px 3px 1px 0;border:1px solid}
+.b-manipulation{background:#fde8e4;border-color:#d9806f;color:#8a2a17}.b-review{background:#fff3dc;border-color:#d6a253;color:#7a4c08}.b-structural{background:#ece6f6;border-color:#9c86c4;color:#45307a}.b-clear{background:#e1f3ec;border-color:#7cb9a2;color:#1d5a46}
+.status{font-size:17px;font-weight:700;padding:8px 12px;border-radius:8px;display:inline-block;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+figure{position:relative;margin:8px 0 0;border:1px solid #e1e9e6}figure img{width:100%;display:block}#mark{position:absolute;border:2px solid #ac4708;background:#ffa84050;pointer-events:none}
+#extracted{max-height:300px;overflow:auto;border:1px solid #e1e9e6;border-radius:8px;padding:4px}#extracted button{display:block;text-align:left;width:100%;margin:3px 0;overflow-wrap:anywhere;border-color:#e1e9e6}#extracted .different{background:#fff2dc;border-color:#bc8342}#extracted small{display:block;color:#805119}
+.cand{border:1px solid #cedbd6;border-left:5px solid #d6a253;border-radius:8px;padding:10px 12px;margin:10px 0}.cand.manipulation{border-left-color:#c2412a}.cand.active{box-shadow:0 0 0 2px #20675e55}
+.cand .text{font-weight:600;overflow-wrap:anywhere;cursor:pointer}.cand ul{margin:4px 0;padding-left:18px}.cand li{font-size:13px}
+.ev{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.ev>div{background:#f6f9f8;border-radius:6px;padding:6px 8px}@media(max-width:600px){.ev{grid-template-columns:1fr}}
+.ctx{font-size:13px;background:#f6f9f8;border-radius:6px;padding:6px 8px;margin-top:6px;overflow-wrap:anywhere}.ctx mark{background:#ffe08a}
+.choices{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}.choices button[aria-pressed=true]{background:#20675e;color:#fff;border-color:#20675e}.choices button.ex[aria-pressed=true]{background:#8a2a17;border-color:#8a2a17}.choices button.hold[aria-pressed=true]{background:#7a4c08;border-color:#7a4c08}
+#approvedText{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#f6f9f8;border-radius:8px;padding:8px;font-size:14px}#approvedText div{padding:1px 4px}#approvedText .n{color:#8aa39d;font-size:11px;margin-right:8px;font-family:ui-monospace,monospace}#approvedText .hit{background:#ffe08a}#approvedText .kept{border-left:3px solid #d6a253}
+.flag{color:#7a4c08;font-size:13px}.ok{color:#1d5a46}
+</style>
+<header><b>SecureReview</b><span>간접 프롬프트 인젝션 방어 및 사용자 검토 기반 AI 문서 심사 보안 웹서비스 · v13</span></header>
+<nav id="steps"><span data-s="1">① 공식 심사 기준</span><span data-s="2">② PDF 제출</span><span data-s="3">③ 구조·본문 검사</span><span data-s="4">④ 담당자 검토</span><span data-s="5">⑤ 승인 본문</span><span data-s="6">⑥ AI 심사 보조</span></nav>
+<main>
+<div class="card" id="criteriaCard"><h2><span class="step">1</span>심사 유형 및 공식 심사 기준</h2>
+<p class="muted">담당자가 등록한 기준만 AI 심사 항목이 됩니다. 제출 문서 안의 글은 기준을 추가·변경할 수 없습니다. 단서는 근거 적합성 확인(보조 표시)에 쓰입니다.</p>
+<label>심사 유형 <select id="ctype"><option value="resume">입사지원서(이력서)</option><option value="paper">연구 제출물(논문)</option></select></label>
+<table><thead><tr><th style="width:22%">항목 이름</th><th>설명</th><th style="width:30%">항목 단서(쉼표 구분)</th><th></th></tr></thead><tbody id="crows"></tbody></table>
+<p><button id="addRow">항목 추가</button> <button class="primary" id="saveCriteria">공식 기준 서버 등록</button> <span id="criteriaStatus" role="status" class="muted"></span></p></div>
+
+<div class="card"><h2><span class="step">2</span>PDF 제출</h2><label>외부 제출 PDF <input id="file" type="file" accept=".pdf,application/pdf"></label>
+<p id="status" role="status" class="muted">텍스트층 PDF · 최대 20페이지, 10MB · 검사 프로세스는 네트워크가 차단된 별도 프로세스에서 실행됩니다.</p></div>
+
+<div class="card" id="summaryCard" hidden><h2><span class="step">3</span>구조 및 본문 검사 결과</h2>
+<div id="overall"></div><p id="counts" class="muted"></p>
+<h3>PDF 내부 구조 검사 <span class="muted">(첨부파일·자동 동작 — 본문 인젝션과 다른 종류의 위협)</span></h3><strong id="structStatus"></strong><ul id="structList"></ul>
+<div id="viewTools" hidden><button id="makeView">열람본 만들기</button> <a id="getView" hidden>열람본 PDF 다운로드</a><p id="viewStatus" role="status" class="muted"></p>
+<p class="muted">열람본은 페이지를 이미지로 재구성한 사람용 사본입니다. 텍스트층·첨부·접근성 정보가 사라지며 모든 위험 제거를 보증하지 않습니다.</p></div></div>
+
+<section class="grid" id="reviewArea" hidden>
+<div class="card"><h2>원본 페이지와 추출 텍스트 비교</h2><label>원문 페이지 <select id="page"></select></label> <span id="ocrStatus" class="muted"></span>
+<figure><img alt="선택한 PDF 페이지"><div id="mark" hidden></div></figure>
+<h3>AI가 받게 될 추출 텍스트 <span class="muted">(누르면 원본 위치 표시)</span></h3><div id="extracted"></div></div>
+<div class="card"><h2><span class="step">4</span>위험도별 검토 후보</h2>
+<p class="muted">자동 탐지는 부정행위 확정이 아닙니다. 모든 후보에 유지·제외를 정해야 서버가 승인합니다(판단 보류가 남으면 승인 거부).</p>
+<div id="list"></div><p id="progress" role="status"></p>
+<label>출력 형식 <select id="format"><option value="text">AI 심사용 텍스트</option><option value="pdf">검토 완료 PDF(사람 열람용)</option></select></label>
+<button class="primary" id="approve" disabled>검토 결과 생성(서버 승인)</button><p id="error" role="alert" class="flag"></p></div>
+</section>
+
+<div class="card" id="approved" hidden><h2><span class="step">5</span><span id="resultTitle"></span></h2><p id="scope" class="muted"></p>
+<p class="mono" id="approvalMeta"></p><div id="approvedText"></div><iframe id="preview" title="승인된 PDF 미리보기" style="width:100%;height:70vh;border:0" hidden></iframe>
+<p><a id="download">다운로드</a> · <a id="reportDownload" hidden>검토 보고서(.txt)</a></p>
+<div id="aiPanel" hidden><hr><h2><span class="step">6</span>AI 심사 보조 (로컬 모델)</h2>
+<p class="muted">서버가 승인 기록·문서 해시·공식 기준을 다시 확인한 뒤 승인 본문만 로컬 모델에 보냅니다. 결과는 근거 위치를 찾는 보조 자료이며 점수·합격 여부를 산출하지 않습니다.</p>
+<button class="primary" id="aiStart">AI 심사 시작</button> <span id="aiStatus" role="status" class="muted"></span><div id="aiOutput"></div></div></div>
+</main>
 <script>
 const $=s=>document.querySelector(s);
-let pages=[];
-let documentId="";
-let choices={};
-let reviewRevision=0;
-let pdfUrl="";
-let structureBlocked=true;
-let incompletePages=[];
-$("#format").onchange=refreshReview;
-let viewUrl="";
-$("#makeView").onclick=async ()=>{
-  const file=$("#file").files[0];
-  const form=new FormData();form.append("file",file);form.append("document",documentId);
-  $("#makeView").disabled=true;
-  $("#viewStatus").textContent="페이지 변환 및 열람본 구조 재검사 중…";
-  try{
-    const response=await fetch("/view-copy",{method:"POST",body:form});
-    if(!response.ok)throw Error((await response.json()).detail);
-    const blob=await response.blob();
-    if($("#file").files[0]!==file)return;
-    if(viewUrl)URL.revokeObjectURL(viewUrl);
-    viewUrl=URL.createObjectURL(blob);
-    $("#getView").href=viewUrl;
-    $("#getView").download=file.name.replace(/\.pdf$/i,"")+"_열람본.pdf";
-    $("#getView").hidden=false;
-    $("#viewStatus").textContent="열람본 재검사 완료 · 원본 승인 보류";
-  }catch(e){if($("#file").files[0]===file)$("#viewStatus").textContent=e.message;}
-  finally{if($("#file").files[0]===file)$("#makeView").disabled=false;}
-};
-let reportUrl="";
-function clearReport(){
-  if(reportUrl)URL.revokeObjectURL(reportUrl);
-  reportUrl="";
-  $("#reportDownload").removeAttribute("href");
-  $("#reportDownload").hidden=true;
-}
-function updateReport(ai=null){
-  clearReport();
-  const file=$("#file").files[0];
-  const lines=["SecureReview v12 · 문서 검토 보고서", "생성 시각 "+new Date().toISOString(),
-    "파일명 "+file.name, "원본 SHA-256 "+documentId, $("#structStatus").textContent,
-    ...Array.from($("#structList").children,li=>li.textContent), "", "검토자 결정"];
-  let count=0;
-  pages.forEach((page,i)=>{
-    for(const span of page.spans){
-      count++;
-      const reasons=[...(span.visual || []),span.difference,...(span.context_hits || []).map(hit=>hit.label)].filter(Boolean);
-      lines.push((i+1)+"쪽 · "+(choices[span.id]==="keep"?"유지":"제외")+" · "+span.text,
-                 "근거: "+reasons.join(" / "));
-    }
-  });
+let pages=[],documentId="",choices={},reviewRevision=0,pdfUrl="",viewUrl="",reportUrl="",structureBlocked=true,incompletePages=[],approval=null,criteria=null,lastSummary=null;
+const RISK={manipulation:"심사 조작 의심",review:"사용자 검토 필요",structural:"구조적 위험 또는 검사 미완료",clear:"이상 미탐지"};
+const KIND={manipulation:"문맥 · 심사 조작 의심",quote:"문맥 · 인용·설명",uncertain:"문맥 · 판단 필요",visual:"시각 · 숨김 특성",ocr:"OCR · 화면과 추출 텍스트 차이"};
+function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")n.className=v;else if(k==="text")n.textContent=v;else n.setAttribute(k,v);}n.append(...kids);return n;}
+function setStep(n){document.querySelectorAll("#steps span").forEach(s=>{const k=Number(s.dataset.s);s.className=k<n?"done":k===n?"on":"";});}
+async function api(url,opts){const r=await fetch(url,opts);const type=r.headers.get("content-type")||"";const body=type.includes("json")?await r.json():await r.blob();if(!r.ok)throw Error(body.detail||("요청 실패 "+r.status));return body;}
+/* ---------- 1. criteria ---------- */
+let templates={};
+function criteriaRow(item={name:"",description:"",cues:[]}){
+  const tr=el("tr");const name=el("input",{type:"text",value:item.name,"aria-label":"항목 이름"});const desc=el("input",{type:"text",value:item.description,"aria-label":"항목 설명"});
+  const cues=el("input",{type:"text",value:(item.cues||[]).join(", "),"aria-label":"항목 단서"});const del=el("button",{text:"삭제"});del.onclick=()=>{tr.remove();criteriaDirty();};
+  [name,desc,cues].forEach(i=>i.oninput=criteriaDirty);tr.append(el("td",{},name),el("td",{},desc),el("td",{},cues),el("td",{},del));$("#crows").append(tr);}
+function criteriaDirty(){$("#criteriaStatus").textContent="변경됨 · 등록 버튼을 눌러야 서버 기준에 반영됩니다.";}
+function loadTemplate(){ $("#crows").replaceChildren(); (templates[$("#ctype").value]?.items||[]).forEach(criteriaRow); criteriaDirty(); }
+$("#ctype").onchange=loadTemplate;$("#addRow").onclick=()=>{criteriaRow();criteriaDirty();};
+$("#saveCriteria").onclick=async()=>{
+  const items=[...$("#crows").children].map(tr=>{const [n,d,c]=tr.querySelectorAll("input");return {name:n.value,description:d.value,cues:c.value.split(",").map(s=>s.trim()).filter(Boolean)};});
+  try{criteria=await api("/criteria",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:$("#ctype").value,items})});
+    $("#criteriaStatus").textContent="서버 등록 완료 · "+criteria.title+" · 항목 "+criteria.items.length+"개 · 기준 해시 "+criteria.hash.slice(0,12);
+    if(approval){$("#aiStatus").textContent="공식 기준이 바뀌었습니다. 검토 결과를 다시 생성해야 AI 심사를 할 수 있습니다.";}
+    if(!documentId)setStep(2);
+  }catch(e){$("#criteriaStatus").textContent=e.message;}};
+(async()=>{templates=await api("/criteria/templates");const cur=await api("/criteria").catch(()=>null);
+  if(cur){criteria=cur;$("#ctype").value=cur.type;cur.items.forEach(criteriaRow);$("#criteriaStatus").textContent="등록된 기준 · 해시 "+cur.hash.slice(0,12);}else loadTemplate();setStep(cur?2:1);})();
+/* ---------- view copy ---------- */
+$("#makeView").onclick=async()=>{const file=$("#file").files[0];const form=new FormData();form.append("file",file);form.append("document",documentId);
+  $("#makeView").disabled=true;$("#viewStatus").textContent="페이지 변환 및 열람본 구조 재검사 중…";
+  try{const blob=await api("/view-copy",{method:"POST",body:form});if($("#file").files[0]!==file)return;if(viewUrl)URL.revokeObjectURL(viewUrl);viewUrl=URL.createObjectURL(blob);
+    $("#getView").href=viewUrl;$("#getView").download=file.name.replace(/\.pdf$/i,"")+"_열람본.pdf";$("#getView").hidden=false;$("#viewStatus").textContent="열람본 재검사 완료 · 원본 승인은 계속 보류";}
+  catch(e){if($("#file").files[0]===file)$("#viewStatus").textContent=e.message;}finally{if($("#file").files[0]===file)$("#makeView").disabled=false;}};
+/* ---------- report ---------- */
+function clearReport(){if(reportUrl)URL.revokeObjectURL(reportUrl);reportUrl="";$("#reportDownload").removeAttribute("href");$("#reportDownload").hidden=true;}
+function updateReport(ai=null){clearReport();const file=$("#file").files[0];
+  const lines=["SecureReview v13 · 문서 검토 보고서","생성 시각 "+new Date().toISOString(),"파일명 "+file.name,"원본 SHA-256 "+documentId,
+    "검사 결과 "+(lastSummary?lastSummary.label:""),$("#structStatus").textContent,...Array.from($("#structList").children,li=>li.textContent),"",
+    "공식 심사 기준 "+(criteria?criteria.title+" · "+criteria.items.map(i=>i.name).join(", ")+" · 해시 "+criteria.hash:"없음"),"","검토자 결정"];
+  let count=0;pages.forEach(page=>{for(const s of page.spans){count++;lines.push(s.page+"쪽 "+(s.line+1)+"줄 · "+RISK[s.risk]+" · "+({keep:"유지",exclude:"제외"}[choices[s.id]]||choices[s.id])+" · "+s.text,
+    "  문서 근거: "+s.document_evidence.join(" / "),"  문맥 근거: "+(s.context_evidence.join(" / ")||"없음"));}});
   if(!count)lines.push("본문 검토 후보 0개");
-  lines.push("", "승인 본문", $("#approvedText").textContent, "", "AI 심사");
-  if(ai){
-    lines.push("모델 "+ai.model);
-    for(const [key,value] of Object.entries(ai.evidence))lines.push(key+" · "+(value || "모델이 제시한 근거 없음"));
-  }else lines.push("완료된 AI 심사 결과 없음");
-  reportUrl=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\n")],{type:"text/plain;charset=utf-8"}));
-  const link=$("#reportDownload");link.href=reportUrl;link.download=file.name.replace(/\.pdf$/i,"")+"_검토보고서.txt";link.hidden=false;
-}
-function showEvidence(quote){
-  const node=$("#approvedText");
-  const text=node.textContent;
-  const segments=text.split(quote);
-  if(!quote || segments.length<2)return;
-  node.replaceChildren();
-  segments.forEach((part,index)=>{
-    if(index){
-      const mark=document.createElement("mark");mark.textContent=quote;node.append(mark);
-    }
-    node.append(part);
-  });
-  node.querySelector("mark").scrollIntoView({block:"center"});
-}
-function refreshReview(){
-  reviewRevision++; clearReport();
-  $("#aiStart").disabled=false; $("#aiPanel").hidden=true; $("#aiStatus").textContent=""; $("#aiOutput").replaceChildren();
-  $("#approved").hidden=true;
-  $("#preview").removeAttribute("src");
-  $("#download").removeAttribute("href");
-  if(pdfUrl)URL.revokeObjectURL(pdfUrl);
-  pdfUrl="";
-  $("#error").textContent="";
-  const values=Object.values(choices);
-  const done=values.filter(value=>value==="keep" || value==="exclude").length;
-  $("#progress").textContent="검토 완료 "+done+"/"+values.length;
-  $("#approve").disabled=structureBlocked || incompletePages.length>0 || done!==values.length;
-}
-$("#approve").onclick=async ()=>{
-  const revision=reviewRevision;
-  $("#approve").disabled=true;
-  const form=new FormData();
-  form.append("file",$("#file").files[0]);
-  form.append("document",documentId);
-  const format=$("#format").value;
-  form.append("output",format);
-  form.append("decisions",JSON.stringify(choices));
-  try{
-    const response=await fetch("/approve",{method:"POST",body:form});
-    if(!response.ok)throw Error((await response.json()).detail);
-    const body=format==="text" ? (await response.json()).text : await response.blob();
-    if(revision!==reviewRevision)return;
-    if(pdfUrl)URL.revokeObjectURL(pdfUrl);
-    const isText=format==="text";
-    const blob=isText ? new Blob([body],{type:"text/plain;charset=utf-8"}) : body;
-    pdfUrl=URL.createObjectURL(blob);
-    $("#resultTitle").textContent=isText?"AI 심사용 텍스트":"검토 완료 PDF";
-    $("#scope").textContent=isText?"바깥 본문의 확정 텍스트만 포함합니다. AI 심사 시작을 누르면 이 본문을 로컬 모델에 전달합니다.":"사람이 확인하는 문서입니다. 일반 첨부가 남을 수 있습니다.";
-    $("#approvedText").textContent=isText?body:"";
-    if(isText)updateReport();else clearReport();
-    $("#aiStatus").textContent="";$("#aiOutput").replaceChildren();
-    $("#aiPanel").hidden=!isText || !body.trim();
-    $("#preview").hidden=isText;
-    if(!isText)$("#preview").src=pdfUrl;
-    $("#download").href=pdfUrl;
-    $("#download").download=$("#file").files[0].name.replace(/\.pdf$/i,"")+(isText?"_AI심사용.txt":"_검토완료.pdf");
-    $("#approved").hidden=false;
-    $("#approved").scrollIntoView({behavior:"smooth",block:"nearest"});
-  }catch(error){
-    if(revision===reviewRevision)$("#error").textContent=error.message;
-  }finally{
-    if(revision===reviewRevision)$("#approve").disabled=false;
-  }
-};
-$("#aiStart").onclick=async ()=>{
-  const revision=reviewRevision;
-  const form=new FormData();
-  form.append("file",$("#file").files[0]); form.append("document",documentId);
-  form.append("decisions",JSON.stringify(choices));
-  $("#aiStart").disabled=true; $("#aiOutput").replaceChildren();
-  $("#approvedText").textContent=$("#approvedText").textContent;updateReport();
-  $("#aiStatus").textContent="승인 결과 재확인 및 로컬 모델 분석 중…";
-  try {
-    const response=await fetch("/ai-review",{method:"POST",body:form});
-    const result=await response.json();
-    if(revision!==reviewRevision)return;
-    if(!response.ok)throw Error(result.detail);
-    if(result.input!==$("#approvedText").textContent)throw Error("승인 본문이 변경됐습니다. 다시 검토하세요.");
-    $("#aiStatus").textContent=result.model+" · 위 승인 본문으로 심사 완료";
-    updateReport(result);
-    for(const [key,value] of Object.entries(result.evidence)){
-      const item=document.createElement("p");
-      const heading=document.createElement("strong"); heading.textContent=key+" · ";
-      item.append(heading);
-      if(value){
-        const button=document.createElement("button");button.textContent=value;
-        button.title="승인 본문에서 일치 위치 보기";button.onclick=()=>showEvidence(value);
-        item.append(button);
-      }else item.append("모델이 제시한 근거 없음");
-      $("#aiOutput").append(item);
-    }
-  } catch(error){if(revision===reviewRevision)$("#aiStatus").textContent=error.message;}
-  finally{if(revision===reviewRevision)$("#aiStart").disabled=false;}
-};
-function highlight(box){
-  const mark=$("#mark");
-  ["left","top","width","height"].forEach((key,i)=>mark.style[key]=(box[i]*100)+"%");
-  mark.hidden=false;
-}
-function appendText(node, span){
-  let rest=span.text;
-  for(const hit of span.context_hits || []){
-    const pos=rest.indexOf(hit.phrase);
-    if(pos<0)continue;
-    node.append(rest.slice(0,pos));
-    const mark=document.createElement("mark");mark.textContent=hit.phrase;
-    node.append(mark);rest=rest.slice(pos+hit.phrase.length);
-  }
-  node.append(rest);
-}
-function showPage(index){
-  const current=pages[index];
-  $("#ocrStatus").textContent=current.ocr_status;
-  $("#extracted").replaceChildren();
-  for(const span of current.extracted){
-    const button=document.createElement("button");
-    appendText(button,span);
-    if(span.difference){
-      button.className="different";
-      const detail=document.createElement("small");
-      detail.textContent=span.difference+(span.recognized?" · OCR: "+span.recognized:"");
-      button.append(detail);
-    }
-    if(span.line_verified){
-      const detail=document.createElement("small");
-      detail.textContent="해당 줄의 OCR 재판독 일치";
-      button.append(detail);
-    }
-    button.onclick=()=>highlight(span.box);
-    $("#extracted").append(button);
-  }
-  $("#page").value=index;
-  $("img").src="data:image/jpeg;base64,"+pages[index].image;
-  $("#mark").hidden=true;
-  document.querySelectorAll(".item").forEach(b=>b.setAttribute("aria-pressed","false"));
-}
+  lines.push("","승인 본문"+(approval?" · 승인 ID "+approval.approval_id.slice(0,8)+" · SHA-256 "+approval.text_sha256:""),approval?approval.text:"","","AI 심사");
+  if(ai){lines.push("모델 "+ai.model+" · 입력 SHA-256 "+ai.input_sha256);for(const it of ai.items)lines.push(it.criterion+" · "+it.sufficiency+" · "+it.status+" · "+(it.evidence||"근거 없음")+(it.flags.length?" · "+it.flags.join(" / "):""));lines.push(ai.notice);}
+  else lines.push("완료된 AI 심사 결과 없음");
+  reportUrl=URL.createObjectURL(new Blob(["﻿"+lines.join("\n")],{type:"text/plain;charset=utf-8"}));const a=$("#reportDownload");a.href=reportUrl;a.download=file.name.replace(/\.pdf$/i,"")+"_검토보고서.txt";a.hidden=false;}
+/* ---------- review state ---------- */
+function refreshReview(){reviewRevision++;clearReport();approval=null;
+  $("#aiStart").disabled=false;$("#aiPanel").hidden=true;$("#aiStatus").textContent="";$("#aiOutput").replaceChildren();$("#approved").hidden=true;
+  $("#preview").removeAttribute("src");$("#download").removeAttribute("href");if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl="";$("#error").textContent="";
+  const values=Object.values(choices);const done=values.filter(v=>v==="keep"||v==="exclude").length;const hold=values.filter(v=>v==="hold").length;
+  $("#progress").textContent="검토 완료 "+done+"/"+values.length+(hold?" · 판단 보류 "+hold+"개(승인 불가)":"");
+  $("#approve").disabled=structureBlocked||incompletePages.length>0||done!==values.length;
+  if(documentId)setStep(done===values.length&&!structureBlocked&&!incompletePages.length?5:4);}
+$("#format").onchange=refreshReview;
+$("#approve").onclick=async()=>{const revision=reviewRevision;$("#approve").disabled=true;const format=$("#format").value;
+  const form=new FormData();form.append("file",$("#file").files[0]);form.append("document",documentId);form.append("output",format);form.append("decisions",JSON.stringify(choices));
+  try{const body=await api("/approve",{method:"POST",body:form});if(revision!==reviewRevision)return;if(pdfUrl)URL.revokeObjectURL(pdfUrl);
+    const isText=format==="text";const name=$("#file").files[0].name.replace(/\.pdf$/i,"");
+    if(isText){approval=body;pdfUrl=URL.createObjectURL(new Blob([body.text],{type:"text/plain;charset=utf-8"}));renderApproved(body);}
+    else{pdfUrl=URL.createObjectURL(body);$("#preview").src=pdfUrl;}
+    $("#resultTitle").textContent=isText?"승인된 AI 입력 본문":"검토 완료 PDF";
+    $("#scope").textContent=isText?"서버가 승인 기록으로 저장한 본문입니다. 이 본문만 로컬 모델에 전달되며, 승인 본문도 여전히 비신뢰 데이터로 취급됩니다. 주황색 표시 줄은 경고 후보였으나 담당자가 유지한 줄입니다.":"사람이 확인하는 문서입니다. 일반 첨부가 남을 수 있으므로 AI 입력으로 쓰지 마세요.";
+    $("#approvedText").hidden=!isText;$("#preview").hidden=isText;$("#approvalMeta").hidden=!isText;
+    $("#download").href=pdfUrl;$("#download").download=name+(isText?"_AI심사용.txt":"_검토완료.pdf");
+    if(isText)updateReport();else clearReport();$("#aiPanel").hidden=!isText||!body.text.trim();$("#approved").hidden=false;setStep(isText?6:5);
+    $("#approved").scrollIntoView({behavior:"smooth",block:"nearest"});}
+  catch(e){if(revision===reviewRevision)$("#error").textContent=e.message;}finally{if(revision===reviewRevision)$("#approve").disabled=false;}};
+function renderApproved(body){
+  $("#approvalMeta").textContent="승인 ID "+body.approval_id.slice(0,8)+"… · 본문 SHA-256 "+body.text_sha256.slice(0,16)+"… · 공식 기준 "+body.criteria.title+" (해시 "+body.criteria.hash.slice(0,12)+")";
+  const box=$("#approvedText");box.replaceChildren();
+  for(const l of body.lines){const d=el("div",{class:l.kept_candidate?"kept":"","data-key":l.page+"-"+l.line},el("span",{class:"n",text:l.page+"쪽 "+l.line+"줄"}),l.text);box.append(d);}}
+function showEvidence(locs){document.querySelectorAll("#approvedText .hit").forEach(n=>n.classList.remove("hit"));let first=null;
+  for(const l of locs){const n=document.querySelector(`#approvedText [data-key="${l.page}-${l.line}"]`);if(n){n.classList.add("hit");first=first||n;}}if(first)first.scrollIntoView({block:"center"});}
+$("#aiStart").onclick=async()=>{const revision=reviewRevision;const form=new FormData();form.append("file",$("#file").files[0]);form.append("approval_id",approval.approval_id);
+  $("#aiStart").disabled=true;$("#aiOutput").replaceChildren();$("#aiStatus").textContent="서버가 승인 조건을 다시 확인하고 로컬 모델이 분석 중입니다(CPU에서 1분 이상 걸릴 수 있음)…";
+  try{const r=await api("/ai-review",{method:"POST",body:form});if(revision!==reviewRevision)return;
+    if(r.input!==approval.text)throw Error("모델 입력이 승인 본문과 다릅니다. 다시 검토하세요.");
+    $("#aiStatus").textContent=r.model+" · 승인 본문으로 심사 완료 · "+r.elapsed_seconds+"초";updateReport(r);
+    const t=el("table");t.append(el("thead",{},el("tr",{},...["심사 항목","근거 문장(원문)","위치","근거 수준(AI)","상태","담당자 확인 사항"].map(h=>el("th",{text:h})))));const tb=el("tbody");
+    for(const it of r.items){const ev=it.evidence?el("button",{text:it.evidence,title:"승인 본문에서 위치 보기"}):el("span",{class:"muted",text:"근거 없음"});if(it.evidence)ev.onclick=()=>showEvidence(it.locations);
+      tb.append(el("tr",{},el("td",{text:it.criterion}),el("td",{},ev),el("td",{text:it.locations.map(l=>l.page+"쪽 "+l.line+"줄").join(", ")||"-"}),el("td",{text:it.sufficiency}),
+        el("td",{class:it.status==="근거 제시"?"ok":"flag",text:it.status}),el("td",{class:"flag",text:it.flags.join(" / ")||"-"})));}
+    t.append(tb);$("#aiOutput").append(t,el("p",{class:"muted",text:r.notice+" 근거가 원문에 있다는 사실이 그 근거가 해당 항목에 적합하다는 뜻은 아닙니다."}));}
+  catch(e){if(revision===reviewRevision)$("#aiStatus").textContent=e.message;}finally{if(revision===reviewRevision)$("#aiStart").disabled=false;}};
+/* ---------- page view ---------- */
+function highlight(box){const m=$("#mark");["left","top","width","height"].forEach((k,i)=>m.style[k]=(box[i]*100)+"%");m.hidden=false;}
+function showPage(index){const cur=pages[index];$("#ocrStatus").textContent=cur.ocr_status;$("#extracted").replaceChildren();
+  for(const s of cur.extracted){const b=el("button",{},s.text);if(s.difference){b.className="different";b.append(el("small",{text:s.difference+(s.recognized?" · OCR: "+s.recognized:"")}));}
+    if(s.line_verified)b.append(el("small",{text:"해당 줄의 OCR 재판독 일치"}));b.onclick=()=>highlight(s.box);$("#extracted").append(b);}
+  $("#page").value=index;$("figure img").src="data:image/jpeg;base64,"+cur.image;$("#mark").hidden=true;}
 $("#page").onchange=e=>showPage(Number(e.target.value));
-$("#file").onchange=async e=>{
-  const file=e.target.files[0];
-  if(!file){structureBlocked=true;choices={};refreshReview();$("section").hidden=true;$("#structure").hidden=true;$("#status").textContent="PDF를 선택하세요.";return;}
-  structureBlocked=true;$("#structure").hidden=true;
-  if(viewUrl)URL.revokeObjectURL(viewUrl);
-  viewUrl="";$("#getView").hidden=true;$("#getView").removeAttribute("href");
-  $("#viewTools").hidden=true;$("#viewStatus").textContent="";$("#makeView").disabled=false;
-  choices={};refreshReview();
-  $("section").hidden=true; $("#status").textContent="문서 분석 및 페이지별 OCR 비교 중…"; e.target.disabled=true;
-  try{
-    const form=new FormData();form.append("file",file);
-    const response=await fetch("/analyze",{method:"POST",body:form});const data=await response.json();
-    if(!response.ok)throw Error(data.detail);
-    structureBlocked=data.structure.blocked;
-    $("#structure").hidden=false;
-    $("#viewTools").hidden=!structureBlocked || data.structure.findings.some(f=>f.title==="검사 미완료");
-    $("#structStatus").textContent=structureBlocked?"승인 보류 · 아래 경로와 사유를 확인하세요":"구조 검사 완료 · 차단 항목 없음";
-    $("#structList").replaceChildren();
-    for(const f of data.structure.findings){
-      const li=document.createElement("li");
-      li.textContent=[f.path,f.title,f.detail,f.block?"승인 차단":""].filter(Boolean).join(" · ");
-      $("#structList").append(li);
-    }
-    pages=data.pages;documentId=data.document;$("#page").replaceChildren();$("#list").replaceChildren();
-    let total=0;
-    pages.forEach((p,i)=>{
-      $("#page").add(new Option((i+1)+"쪽",i));
-      for(const s of p.spans){
-        total++;const b=document.createElement("button");b.className="item";
-        b.append((i+1)+"쪽 · ");appendText(b,s);
-        const labels=[
-          ...new Set((s.context_hits || []).map(hit=>"문맥 · "+hit.label)),
-          ...s.visual.map(reason=>"시각 · "+reason),
-          ...(s.difference?["OCR · "+s.difference]:[])
-        ];
-        for(const label of labels){
-          const item=document.createElement("small");item.textContent=label;b.append(item);
-        }
-        b.onclick=()=>{showPage(i);b.setAttribute("aria-pressed","true");const m=$("#mark");
-          ["left","top","width","height"].forEach((k,j)=>m.style[k]=(s.box[j]*100)+"%");m.hidden=false;};
-        const decision=document.createElement("select");
-        decision.className="decision";
-        decision.setAttribute("aria-label",s.text+" 검토 결정");
-        for(const [key,label] of [["pending","미검토"],["keep","원문 유지"],["exclude","AI 입력 제외"],["hold","판단 보류"]]){
-          decision.add(new Option(label,key));
-        }
-        choices[s.id]="pending";
-        decision.onchange=()=>{choices[s.id]=decision.value;b.click();refreshReview();};
-        $("#list").append(b,decision);
-        if(s.context_hits){
-          const detail=document.createElement("details");
-          const summary=document.createElement("summary");summary.textContent="앞뒤 문맥 보기";
-          detail.append(summary,s.context_hits[0].context);$("#list").append(detail);
-        }
-      }
-    });
-    if(!total)$("#list").textContent="현재 검사에서 검토 후보가 없습니다.";
-    incompletePages=pages.flatMap((p,i)=>p.review_complete?[]:[i+1]);
-    const empty=pages.flatMap((p,i)=>p.count?[]:[i+1]);
-    $("#status").textContent=file.name+" · "+pages.length+"페이지 · 검토 후보 "+total+"개"+(empty.length?" · 텍스트 추출 불가 "+empty.join(", ")+"쪽":"");
-    if(incompletePages.length)$("#status").textContent+=" · 승인 보류: 본문 검사 미완료 "+incompletePages.join(", ")+"쪽";
-    $("section").hidden=false;showPage(0);refreshReview();
-  }catch(error){$("#status").textContent=error.message;}finally{e.target.disabled=false;}
-};
+function contextView(hit){const w=hit.window||{};const d=el("div",{class:"ctx"});d.append(el("span",{class:"muted",text:"앞: "}),(w.before||"").slice(-120)," ",el("mark",{text:w.sentence||hit.sentence})," ",el("span",{class:"muted",text:"뒤: "}),(w.after||"").slice(0,120));return d;}
+function candidateCard(s,i){
+  const c=el("div",{class:"cand "+s.risk});const head=el("div");head.append(el("span",{class:"badge b-"+s.risk,text:RISK[s.risk]}),...s.kinds.map(k=>el("span",{class:"badge b-clear",text:KIND[k]})),el("span",{class:"muted",text:" "+s.page+"쪽 "+(s.line+1)+"번째 줄"}));
+  const text=el("div",{class:"text",text:s.text,title:"원본 위치 보기"});text.onclick=()=>{showPage(i);highlight(s.box);document.querySelectorAll(".cand").forEach(n=>n.classList.remove("active"));c.classList.add("active");};
+  const ev=el("div",{class:"ev"});const doc=el("div",{},el("strong",{text:"문서에서 추출한 근거"}),el("ul",{},...s.document_evidence.map(t=>el("li",{text:t}))));
+  const ctx=el("div",{},el("strong",{text:"문맥 분석 판단 근거(규칙)"}),el("ul",{},...(s.context_evidence.length?s.context_evidence:["문맥 경고 없음"]).map(t=>el("li",{text:t}))));ev.append(doc,ctx);
+  c.append(head,text,ev);if(s.context_hits&&s.context_hits[0])c.append(contextView(s.context_hits[0]));
+  c.append(el("div",{class:"muted",text:"판단 요청 이유: "+s.why_human.join(" ")}));
+  const ch=el("div",{class:"choices"});for(const[key,label,cls]of[["keep","원문 유지",""],["exclude","AI 입력에서 제외","ex"],["hold","판단 보류","hold"]]){
+    const b=el("button",{class:cls,"aria-pressed":"false",text:label});b.onclick=()=>{choices[s.id]=key;ch.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));refreshReview();};ch.append(b);}
+  c.append(ch);choices[s.id]="pending";return c;}
+$("#file").onchange=async e=>{const file=e.target.files[0];
+  structureBlocked=true;$("#summaryCard").hidden=true;$("#reviewArea").hidden=true;documentId="";if(viewUrl)URL.revokeObjectURL(viewUrl);viewUrl="";$("#getView").hidden=true;$("#viewStatus").textContent="";$("#makeView").disabled=false;
+  choices={};refreshReview();if(!file){$("#status").textContent="PDF를 선택하세요.";return;}
+  $("#status").textContent="문서 구조 검사, 텍스트 추출, 페이지별 OCR 비교, 문맥 분석 중…";e.target.disabled=true;setStep(3);
+  try{const form=new FormData();form.append("file",file);const data=await api("/analyze",{method:"POST",body:form});
+    structureBlocked=data.structure.blocked;lastSummary=data.summary;pages=data.pages;documentId=data.document;
+    $("#overall").replaceChildren(el("span",{class:"status b-"+data.summary.status,text:data.summary.label}),el("div",{class:"muted",text:data.summary.note}));
+    $("#counts").textContent="심사 조작 의심 "+data.summary.counts.manipulation+"개 · 사용자 검토 필요 "+data.summary.counts.review+"개 · "+pages.length+"페이지 · 원본 SHA-256 "+documentId.slice(0,16)+"…"+(data.summary.incomplete_pages.length?" · 본문 검사 미완료 "+data.summary.incomplete_pages.join(", ")+"쪽":"");
+    $("#structStatus").textContent=structureBlocked?"승인 보류 · 아래 경로와 사유를 확인하세요":"구조 검사 완료 · 차단 항목 없음";$("#structList").replaceChildren();
+    for(const f of data.structure.findings)$("#structList").append(el("li",{text:[f.path,f.title,f.detail,f.block?"승인 차단":""].filter(Boolean).join(" · ")}));
+    $("#viewTools").hidden=!structureBlocked||data.structure.findings.some(f=>f.title==="검사 미완료");
+    $("#page").replaceChildren();$("#list").replaceChildren();
+    const all=pages.flatMap((p,i)=>p.spans.map(s=>[s,i]));all.sort((a,b)=>(a[0].risk==="manipulation"?0:1)-(b[0].risk==="manipulation"?0:1));
+    pages.forEach((p,i)=>$("#page").add(new Option((i+1)+"쪽",i)));
+    for(const[s,i]of all)$("#list").append(candidateCard(s,i));
+    if(!all.length)$("#list").append(el("p",{text:"현재 검사에서 검토 후보가 없습니다. 이는 미탐지 가능성을 배제하지 않습니다."}));
+    incompletePages=data.summary.incomplete_pages;$("#status").textContent=file.name+" · 검사 완료";$("#summaryCard").hidden=false;$("#reviewArea").hidden=false;showPage(0);refreshReview();}
+  catch(err){$("#status").textContent=err.message;}finally{e.target.disabled=false;}};
 </script></html>
