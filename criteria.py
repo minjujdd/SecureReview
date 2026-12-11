@@ -62,12 +62,10 @@ def canonical(review_type, items):
     return json.dumps({"type": review_type, "items": items}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def register(session, review_type, items):
-    """Validate officer-entered criteria and make them the session's current criteria."""
-    if review_type not in TEMPLATES:
-        raise ValueError("지원하지 않는 심사 유형입니다.")
-    if not isinstance(items, list) or not 1 <= len(items) <= MAX_ITEMS:
-        raise ValueError(f"심사 항목은 1~{MAX_ITEMS}개로 등록하세요.")
+def clean_items(items, max_items=MAX_ITEMS):
+    """Validate officer-entered items (shared by v13 /criteria and the v14 platform)."""
+    if not isinstance(items, list) or not 1 <= len(items) <= max_items:
+        raise ValueError(f"심사 항목은 1~{max_items}개로 등록하세요.")
     clean = []
     for item in items:
         if not isinstance(item, dict):
@@ -81,6 +79,14 @@ def register(session, review_type, items):
         clean.append({"name": name, "description": description, "cues": cues})
     if len({c["name"] for c in clean}) != len(clean):
         raise ValueError("항목 이름이 중복됩니다.")
+    return clean
+
+
+def register(session, review_type, items):
+    """Validate officer-entered criteria and make them the session's current criteria."""
+    if review_type not in TEMPLATES:
+        raise ValueError("지원하지 않는 심사 유형입니다.")
+    clean = clean_items(items)
     digest = hashlib.sha256(canonical(review_type, clean).encode()).hexdigest()
     record = {"id": secrets.token_urlsafe(12), "type": review_type, "title": TEMPLATES[review_type]["title"],
               "items": clean, "hash": digest, "created": time.time(), "session": session}
