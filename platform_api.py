@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse, Response
 import auth
 import criteria as criteria_store
 import db
-from ai_review import assess_v14
+from ai_review import assess
 from scanner import run_raw
 
 router = APIRouter(prefix="/api")
@@ -38,17 +38,17 @@ STORED = re.compile(r"^[A-Za-z0-9_-]{20,64}\.pdf$")
 TEMPLATES = {
     "resume": {"title": "입사지원서(이력서) 심사", "items": criteria_store.TEMPLATES["resume"]["items"]},
     "paper": {"title": "연구 제출물(논문) 심사", "items": [
-        {"name": "연구 목적", "description": "논문이 해결하려는 문제와 목적", "cues": ["목적", "문제", "목표", "필요", "다룬다", "조사"]},
-        {"name": "연구 방법", "description": "제안 방법, 실험 설계, 데이터", "cues": ["방법", "제안", "설계", "데이터", "실험", "모델"]},
-        {"name": "연구 결과", "description": "측정한 결과와 수치", "cues": ["결과", "정확도", "%", "향상", "감소", "측정", "비교"]},
-        {"name": "연구의 기여", "description": "기존 연구 대비 새로 기여한 점", "cues": ["기여", "제안", "새로운", "처음", "개선", "결합"]},
-        {"name": "연구의 한계", "description": "저자가 밝힌 한계와 향후 과제", "cues": ["한계", "향후", "추후", "제한", "다만"]}]},
+        {"name": "연구 목적", "description": "논문이 해결하려는 문제와 목적"},
+        {"name": "연구 방법", "description": "제안 방법, 실험 설계, 데이터"},
+        {"name": "연구 결과", "description": "측정한 결과와 수치"},
+        {"name": "연구의 기여", "description": "기존 연구 대비 새로 기여한 점"},
+        {"name": "연구의 한계", "description": "저자가 밝힌 한계와 향후 과제"}]},
     "contest": {"title": "공모전 제안서 심사", "items": [
-        {"name": "문제 정의", "description": "제안서가 해결하려는 문제와 대상", "cues": ["문제", "불편", "현황", "필요", "대상"]},
-        {"name": "해결 방법", "description": "제안하는 서비스·기술·운영 방식", "cues": ["방법", "서비스", "기능", "제안", "구현", "앱"]},
-        {"name": "실현 가능성", "description": "일정·예산·자원·검증 계획", "cues": ["일정", "예산", "개월", "시범", "검증", "인력", "비용"]},
-        {"name": "기대 효과", "description": "제안이 가져올 변화와 측정 지표", "cues": ["효과", "기대", "감소", "향상", "절감", "%"]},
-        {"name": "차별성", "description": "기존 방법과 다른 점", "cues": ["기존", "차별", "다른", "새로운", "달리"]}]},
+        {"name": "문제 정의", "description": "제안서가 해결하려는 문제와 대상"},
+        {"name": "해결 방법", "description": "제안하는 서비스·기술·운영 방식"},
+        {"name": "실현 가능성", "description": "일정·예산·자원·검증 계획"},
+        {"name": "기대 효과", "description": "제안이 가져올 변화와 측정 지표"},
+        {"name": "차별성", "description": "기존 방법과 다른 점"}]},
 }
 
 
@@ -298,7 +298,10 @@ SUBMITTER_STAGE = {"queued": "보안 검사 중", "analyzing": "보안 검사 �
 
 
 def _latest_review(document_id):
-    return db.one("SELECT * FROM reviews WHERE document_id=? ORDER BY revision DESC LIMIT 1", (document_id,))
+    row = db.one("SELECT * FROM reviews WHERE document_id=? ORDER BY revision DESC LIMIT 1", (document_id,))
+    if row:
+        row.pop("ai_comment", None)  # v14.0 column, no longer used
+    return row
 
 
 def _submitter_view(doc):
@@ -636,7 +639,7 @@ def ai_review(document_id: str, payload: dict = Body(...), user=Depends(auth.rev
         if db.sha(again["text"]) != row["text_hash"]:
             deny(409, "승인 본문을 다시 만들 수 없어 AI 심사를 중단했습니다.")
         lines = json.loads(row["lines"])
-        result = assess_v14(lines, crit)
+        result = assess(lines, crit)
         if result["input_sha256"] != row["input_hash"]:
             deny(500, "모델 입력이 승인 본문과 달라 결과를 폐기했습니다.")
     finally:
@@ -650,7 +653,7 @@ def ai_review(document_id: str, payload: dict = Body(...), user=Depends(auth.rev
                      (result_id, document_id, row["id"], user["id"], json.dumps(stored, ensure_ascii=False), now))
         conn.execute("UPDATE documents SET stage='ai_done', updated=? WHERE id=?", (now, document_id))
         db.event(conn, document_id, user["id"], "ai_review", approval=row["id"][:8], model=result["model"],
-                 input_sha256=result["input_sha256"], flags=sum(len(i["flags"]) for i in result["items"]))
+                 input_sha256=result["input_sha256"], elapsed_seconds=result["elapsed_seconds"])
         db.audit("ai_review", user, conn, document=document_id, approval=row["id"][:8], input_sha256=result["input_sha256"])
         db.notify(conn, doc["review_type"], document_id, "ai_done", f"[AI 심사 완료] {doc['title']} · 최종 검토 대기",
                   f"ai:{result_id}")
@@ -662,7 +665,7 @@ def ai_review(document_id: str, payload: dict = Body(...), user=Depends(auth.rev
 def final_review(document_id: str, payload: dict = Body(...), user=Depends(auth.reviewer)):
     doc = reviewer_doc(document_id, user, act=True)
     fields = {}
-    for key in ("opinion", "followup", "ai_comment", "public_result"):
+    for key in ("opinion", "followup", "public_result"):
         value = payload.get(key) or ""
         if not isinstance(value, str) or len(value) > 2000:
             raise HTTPException(422, "각 항목은 2,000자 이하의 글이어야 합니다.")
@@ -676,9 +679,11 @@ def final_review(document_id: str, payload: dict = Body(...), user=Depends(auth.
     now = time.time()
     with db.tx() as conn:
         revision = conn.execute("SELECT COALESCE(MAX(revision),0)+1 FROM reviews WHERE document_id=?", (document_id,)).fetchone()[0]
-        conn.execute("INSERT INTO reviews(document_id,reviewer_id,revision,opinion,followup,ai_comment,completed,public_result,published,created) "
-                     "VALUES (?,?,?,?,?,?,?,?,?,?)", (document_id, user["id"], revision, fields["opinion"], fields["followup"],
-                                                       fields["ai_comment"], int(completed), fields["public_result"], int(publish), now))
+        legacy = ",ai_comment" if db.REVIEWS_LEGACY_AI_COMMENT else ""
+        conn.execute(f"INSERT INTO reviews(document_id,reviewer_id,revision,opinion,followup,completed,public_result,published,created{legacy}) "
+                     f"VALUES (?,?,?,?,?,?,?,?,?{',?' if legacy else ''})",
+                     (document_id, user["id"], revision, fields["opinion"], fields["followup"], int(completed),
+                      fields["public_result"], int(publish), now) + (("",) if legacy else ()))
         stage = "published" if publish else "final_done" if completed else doc["stage"]
         if not completed and doc["stage"] in ("final_done", "published"):
             stage = "ai_done" if db.one("SELECT 1 FROM ai_results WHERE document_id=?", (document_id,)) else "approved"
@@ -696,6 +701,7 @@ def review_history(document_id: str, user=Depends(auth.reviewer)):
     who = names(r["reviewer_id"] for r in rows)
     for r in rows:
         r["reviewer"] = who.get(r["reviewer_id"], "")
+        r.pop("ai_comment", None)
     return rows
 
 
@@ -784,25 +790,30 @@ def report(document_id: str, user=Depends(auth.reviewer)):
         out.append("</table><h3>승인 본문 (AI 입력)</h3><pre style='white-space:pre-wrap'>" + e(ap["text"]) + "</pre>")
     else:
         out.append("<p>승인 기록 없음</p>")
-    out.append("<h2>6. AI 심사 보조 결과와 원문 근거</h2>")
+    out.append("<h2>6. AI 심사 보조 결과 (승인 본문만 입력)</h2>")
     if d["ai"]:
         ai = d["ai"]
-        out.append(f"<p>모델 {e(ai['model'])} · {_fmt(ai['created'])} · 입력 SHA-256 <span class='mono'>{e(ai['input_sha256'])}</span> · "
-                   f"승인 ID {e(ai['approval_id'][:8])}…</p><table><tr><th>항목</th><th>원문 근거(위치)</th><th>근거 수준</th><th class='ai'>AI 해석</th><th>확인 사항·경고</th></tr>")
-        for it in ai["items"]:
-            loc = ", ".join(f"{l['page']}쪽 {l['line']}줄" for l in it["locations"]) or "-"
-            out.append(f"<tr><td>{e(it['criterion'])}</td><td>{e(it['evidence'] or '근거 없음')} ({e(loc)})</td>"
-                       f"<td>{e(it['sufficiency'])}{(' · ' + e(it.get('gap_reason'))) if it.get('gap_reason') else ''}</td>"
-                       f"<td class='ai'>{e(it.get('interpretation') or it.get('interpretation_status', ''))}</td>"
-                       f"<td>{e(' / '.join(it.get('check_items', []) + it['flags']))}</td></tr>")
-        out.append(f"</table><p class='note'>{e(ai['notice'])}</p>")
+        out.append(f"<p>모델 {e(ai['model'])} · {_fmt(ai['created'])} · 실행 {e(ai['elapsed_seconds'])}초 · 승인 ID {e(ai['approval_id'][:8])}… · "
+                   f"모델 입력 SHA-256 <span class='mono'>{e(ai['input_sha256'])}</span> "
+                   f"({'승인 본문 해시와 일치' if ai.get('input_matches_approval') else '일치 여부 미기록'})</p>")
+        if ai["items"] and "summary" in ai["items"][0]:
+            out.append("<table><tr><th>공식 기준 항목</th><th class='ai'>AI 심사 보조 결과(모델 작성)</th><th>인용(승인 본문, 위치)</th></tr>")
+            for it in ai["items"]:
+                loc = ", ".join(f"{l['page']}쪽 {l['line']}줄" for l in it["locations"])
+                warn = " · 담당자가 유지한 조작 의심 문장" if it.get("quotes_kept_manipulation") else ""
+                out.append(f"<tr><td>{e(it['criterion'])}</td><td class='ai'>{e(it['summary'])}</td>"
+                           f"<td>{e(it['quote'] or '-')}{(' (' + e(loc) + ')') if loc else ''}{e(warn)}</td></tr>")
+            out.append("</table>")
+        else:
+            out.append("<p>이전 버전(v14.0) 형식의 결과입니다. 항목별 내용은 저장된 기록을 참고하세요.</p>")
+        out.append(f"<p class='note'>{e(ai['notice'])}</p>")
     else:
         out.append("<p>AI 심사 결과 없음</p>")
     r = d["review"]
     out.append("<h2>7. 담당자 최종 의견</h2>")
     if r:
         out.append("<table>")
-        for k, v in [("검토 의견", r["opinion"]), ("추가 확인 사항", r["followup"]), ("AI 근거에 대한 의견", r["ai_comment"]),
+        for k, v in [("검토 의견", r["opinion"]), ("추가 확인 사항", r["followup"]),
                      ("검토 완료", "완료" if r["completed"] else "미완료"), ("제출자 공개 결과", r["public_result"] if r["published"] else "(비공개)"),
                      ("작성 / 개정", f"{_fmt(r['created'])} · 개정 {r['revision']}")]:
             out.append(f"<tr><th style='width:22%'>{e(k)}</th><td style='white-space:pre-wrap'>{e(v)}</td></tr>")

@@ -13,7 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import context_review, ai_review
+import context_review
+import run_experiment_a  # noqa: E402  (sets up the legacy import path)
+from legacy_v13 import ai_review_v13 as ai_review
 import run_experiment_a as R
 
 NEUTRAL = {

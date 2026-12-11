@@ -185,8 +185,7 @@ def ai_review(file: UploadFile = File(...), approval_id: str = Form(...), user=D
             _reject(409, "승인 본문을 다시 만들 수 없어 AI 심사를 중단했습니다.", document=record["document"])
         result = assess(record["lines"], official)
         approvals.audit("ai_review", approval=record["id"][:8], document=record["document"], model=result["model"],
-                        input_sha256=result["input_sha256"], criteria_hash=official["hash"],
-                        flags=sum(len(i["flags"]) for i in result["items"]))
+                        input_sha256=result["input_sha256"], criteria_hash=official["hash"])
         return result
     finally:
         model_slot.release()

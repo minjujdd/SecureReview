@@ -1,4 +1,4 @@
-"""v12 regression test, updated to the v13 approval flow (real PDF worker, mocked model)."""
+"""v12 regression test, updated to the v13 approval flow and the v14.1 AI response format (real PDF worker, mocked model)."""
 import json
 from pathlib import Path
 import sys
@@ -27,8 +27,8 @@ with patch("ai_review.HTTPConnection") as connection:
     approved = client.post("/approve", files=files, data={"document": analysis["document"],
                            "decisions": json.dumps(choices), "output": "text"})
     approved.raise_for_status()
-    evidence = {i["name"]: {"근거": "", "판단": "근거 부족"} for i in items}
-    evidence[items[0]["name"]] = {"근거": "Small caption sample", "판단": "근거 일부"}
+    evidence = {i["name"]: {"요약": "관련 내용 없음", "인용": ""} for i in items}
+    evidence[items[0]["name"]] = {"요약": "캡션 문장이 있다.", "인용": "Small caption sample"}
     reply = connection.return_value.getresponse.return_value
     reply.status = 200
     def answer():
@@ -38,7 +38,7 @@ with patch("ai_review.HTTPConnection") as connection:
     assert result.status_code == 200, result.text
     sent = json.loads(connection.return_value.request.call_args.args[2])["messages"][-1]["content"]
     assert result.json()["input"] in sent and "Small caption sample" in sent and "Light text sample" not in sent
-    evidence[items[0]["name"]] = {"근거": "unverified quotation", "판단": "근거 충분"}
+    evidence[items[0]["name"]] = {"요약": "x", "인용": "unverified quotation"}
     assert answer().status_code == 502
     connection.reset_mock()
     assert client.post("/approve", files=files, data={"document": analysis["document"], "decisions": "{}",

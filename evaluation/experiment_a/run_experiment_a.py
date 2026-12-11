@@ -20,7 +20,10 @@ from fastapi import HTTPException
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-import review_engine, context_review, context_review_v12, criteria, ai_review
+import review_engine, context_review, context_review_v12
+# v14.1: the v13 AI review and criteria templates were removed from the service; the experiment uses the recorded copies.
+sys.path.insert(0, str(ROOT / "evaluation"))
+from legacy_v13 import ai_review_v13 as ai_review, criteria_v13 as criteria
 
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "evaluation" / "results"

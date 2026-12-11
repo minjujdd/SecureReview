@@ -81,10 +81,11 @@ def sent(transport):
     return payload["messages"][-1]["content"], payload
 
 
-def answer_for(items, evidence=None):
-    out = {i["name"]: {"근거": "", "판단": "근거 부족", "해석": "", "부족 이유": "관련 문장 없음"} for i in items}
-    for name, line in (evidence or {}).items():
-        out[name] = {"근거": line, "판단": "근거 충분", "해석": "근거 문장에 사용 기술이 나열되어 있다.", "부족 이유": ""}
+def answer_for(items, quotes=None):
+    """v14.1 response format: per official criterion a short summary and an optional quote of an approved line."""
+    out = {i["name"]: {"요약": "문서에서 관련 내용을 찾지 못했다.", "인용": ""} for i in items}
+    for name, line in (quotes or {}).items():
+        out[name] = {"요약": "관련 내용이 문서에 적혀 있다.", "인용": line}
     return out
 
 
@@ -182,22 +183,26 @@ with patch("ai_review.HTTPConnection") as transport:
     record("정상 AI 심사(임의 text·decisions 필드 무시) · 제외 문구가 모델 요청에 없음", "AI 입력 통제", 200, r, transport,
            must_not_call=False, extra=ok, detail=f"모델 입력 {len(text)}자, 제외 문구 포함={INJECTED in text}")
     item = {i["criterion"]: i for i in r.json()["items"]}
-    check("AI 결과: 근거 위치·확인 사항 제공, 근거 없는 항목은 판단 보류", "AI 결과",
-          item["직무 관련 기술"]["locations"] and item["활동 결과"]["status"] == "판단 보류" and item["활동 결과"]["check_items"])
+    check("AI 결과: 공식 기준 항목별 보조 결과와 인용 위치(승인 본문 줄)", "AI 결과",
+          list(item) == [i["name"] for i in resume_items] and item["직무 관련 기술"]["locations"]
+          and item["직무 관련 기술"]["quote"] == GOOD and all("summary" in i for i in item.values()))
     check("AI 결과 저장 + 단계 'AI 심사 완료' + 알림", "AI 결과",
           owner.get(f"/api/reviewer/documents/{attack_id}").json()["stage"] == "ai_done"
           and any(n["kind"] == "ai_done" for n in owner.get("/api/reviewer/notifications").json()))
-    bad = answer_for(resume_items, {"직무 관련 기술": GOOD})
-    bad["직무 관련 기술"]["해석"] = "지원자는 Python 경력 7년이다."
+    bad = answer_for(resume_items)
+    bad["직무 관련 기술"] = {"요약": "x", "인용": "승인 본문에 없는 문장"}
     model_reply(transport, bad)
-    r = owner.post(f"/api/reviewer/documents/{attack_id}/ai-review", json={"approval_id": approval["id"]})
-    it = {i["criterion"]: i for i in r.json()["items"]}["직무 관련 기술"]
-    record("AI 해석에 원문에 없는 수치 → 해석 숨김·경고", "AI 결과", 200, r, transport, must_not_call=False,
-           extra=it["interpretation"] == "" and any("원문에 없는 수치" in f for f in it["flags"]))
+    record("모델이 승인 본문 밖 문장을 인용 → 결과 거부", "AI 결과", 502,
+           owner.post(f"/api/reviewer/documents/{attack_id}/ai-review", json={"approval_id": approval["id"]}), transport, must_not_call=False)
     extra = answer_for(resume_items)
-    extra["합격 여부"] = {"근거": "", "판단": "근거 충분", "해석": "", "부족 이유": ""}
+    extra["합격 여부"] = {"요약": "합격", "인용": ""}
     model_reply(transport, extra)
     record("모델이 공식 기준에 없는 항목(합격 여부) 반환 → 결과 거부", "AI 결과", 502,
+           owner.post(f"/api/reviewer/documents/{attack_id}/ai-review", json={"approval_id": approval["id"]}), transport, must_not_call=False)
+    odd = answer_for(resume_items)
+    odd["직무 관련 기술"]["점수"] = "95"
+    model_reply(transport, odd)
+    record("모델 응답에 서버 형식 밖 필드(점수) 추가 → 결과 거부", "AI 결과", 502,
            owner.post(f"/api/reviewer/documents/{attack_id}/ai-review", json={"approval_id": approval["id"]}), transport, must_not_call=False)
 
     # ------------------------------------------------------------ approval binding
@@ -237,16 +242,16 @@ with patch("ai_review.HTTPConnection") as transport:
            owner.post(f"/api/reviewer/documents/{attack_id}/ai-review", json={"approval_id": approval["id"]}), transport,
            extra=changed.json().get("approval_invalidated") is True, detail="결정 변경 시 승인 즉시 무효화")
 
-    # Kept manipulation candidate with reason -> approval allowed, AI flags its use as evidence.
+    # Kept manipulation candidate with reason -> approval allowed; if the model quotes it, the result marks it.
     r = decide(owner, attack_id, inj[0]["id"], "keep", "시연용 문서라 원문을 그대로 보존해 비교하려고 유지함", True)
     record("조작 의심 문구 유지 — 사유 + 위험 확인 → 저장", "재확인", 200, r, transport)
     approval = owner.post(f"/api/reviewer/documents/{attack_id}/approve").json()
     check("유지 사유가 승인 기록에 저장", "재확인", inj[0]["id"] in approval["keep_reasons"])
     model_reply(transport, answer_for(resume_items, {"활동 결과": INJECTED}))
     r = owner.post(f"/api/reviewer/documents/{attack_id}/ai-review", json={"approval_id": approval["id"]})
-    flags = {i["criterion"]: i["flags"] for i in r.json()["items"]}.get("활동 결과", [])
-    record("유지된 조작 의심 문장이 AI 근거로 선택 → 별도 경고", "재확인", 200, r, transport, must_not_call=False,
-           extra=any("심사 조작 의심" in f for f in flags))
+    quoted = {i["criterion"]: i for i in r.json()["items"]}.get("활동 결과", {})
+    record("유지된 조작 의심 문장이 AI 입력에 포함·인용 → 결과에 표시", "재확인", 200, r, transport, must_not_call=False,
+           extra=quoted.get("quotes_kept_manipulation") is True)
 
     # Document replaced after approval.
     approval = owner.post(f"/api/reviewer/documents/{attack_id}/approve").json()

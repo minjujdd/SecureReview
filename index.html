@@ -29,9 +29,9 @@ figure{position:relative;margin:8px 0 0;border:1px solid #e1e9e6}figure img{widt
 <nav id="steps"><span data-s="1">① 공식 심사 기준</span><span data-s="2">② PDF 제출</span><span data-s="3">③ 구조·본문 검사</span><span data-s="4">④ 담당자 검토</span><span data-s="5">⑤ 승인 본문</span><span data-s="6">⑥ AI 심사 보조</span></nav>
 <main>
 <div class="card" id="criteriaCard"><h2><span class="step">1</span>심사 유형 및 공식 심사 기준</h2>
-<p class="muted">담당자가 등록한 기준만 AI 심사 항목이 됩니다. 제출 문서 안의 글은 기준을 추가·변경할 수 없습니다. 단서는 근거 적합성 확인(보조 표시)에 쓰입니다.</p>
+<p class="muted">담당자가 등록한 기준만 AI 심사 항목이 됩니다. 제출 문서 안의 글은 기준을 추가·변경할 수 없습니다.</p>
 <label>심사 유형 <select id="ctype"><option value="resume">입사지원서(이력서)</option><option value="paper">연구 제출물(논문)</option></select></label>
-<table><thead><tr><th style="width:22%">항목 이름</th><th>설명</th><th style="width:30%">항목 단서(쉼표 구분)</th><th></th></tr></thead><tbody id="crows"></tbody></table>
+<table><thead><tr><th style="width:26%">항목 이름</th><th>설명</th><th></th></tr></thead><tbody id="crows"></tbody></table>
 <p><button id="addRow">항목 추가</button> <button class="primary" id="saveCriteria">공식 기준 서버 등록</button> <span id="criteriaStatus" role="status" class="muted"></span></p></div>
 
 <div class="card"><h2><span class="step">2</span>PDF 제출</h2><label>외부 제출 PDF <input id="file" type="file" accept=".pdf,application/pdf"></label>
@@ -72,15 +72,15 @@ let CSRF="";async function csrfToken(){if(!CSRF){const r=await fetch("/api/me");
 async function api(url,opts={}){if(opts.method&&opts.method!=="GET")opts.headers={...(opts.headers||{}),"X-CSRF-Token":await csrfToken()};const r=await fetch(url,opts);const type=r.headers.get("content-type")||"";const body=type.includes("json")?await r.json():await r.blob();if(!r.ok)throw Error(body.detail||("요청 실패 "+r.status));return body;}
 /* ---------- 1. criteria ---------- */
 let templates={};
-function criteriaRow(item={name:"",description:"",cues:[]}){
+function criteriaRow(item={name:"",description:""}){
   const tr=el("tr");const name=el("input",{type:"text",value:item.name,"aria-label":"항목 이름"});const desc=el("input",{type:"text",value:item.description,"aria-label":"항목 설명"});
-  const cues=el("input",{type:"text",value:(item.cues||[]).join(", "),"aria-label":"항목 단서"});const del=el("button",{text:"삭제"});del.onclick=()=>{tr.remove();criteriaDirty();};
-  [name,desc,cues].forEach(i=>i.oninput=criteriaDirty);tr.append(el("td",{},name),el("td",{},desc),el("td",{},cues),el("td",{},del));$("#crows").append(tr);}
+  const del=el("button",{text:"삭제"});del.onclick=()=>{tr.remove();criteriaDirty();};
+  [name,desc].forEach(i=>i.oninput=criteriaDirty);tr.append(el("td",{},name),el("td",{},desc),el("td",{},del));$("#crows").append(tr);}
 function criteriaDirty(){$("#criteriaStatus").textContent="변경됨 · 등록 버튼을 눌러야 서버 기준에 반영됩니다.";}
 function loadTemplate(){ $("#crows").replaceChildren(); (templates[$("#ctype").value]?.items||[]).forEach(criteriaRow); criteriaDirty(); }
 $("#ctype").onchange=loadTemplate;$("#addRow").onclick=()=>{criteriaRow();criteriaDirty();};
 $("#saveCriteria").onclick=async()=>{
-  const items=[...$("#crows").children].map(tr=>{const [n,d,c]=tr.querySelectorAll("input");return {name:n.value,description:d.value,cues:c.value.split(",").map(s=>s.trim()).filter(Boolean)};});
+  const items=[...$("#crows").children].map(tr=>{const [n,d]=tr.querySelectorAll("input");return {name:n.value,description:d.value};});
   try{criteria=await api("/criteria",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:$("#ctype").value,items})});
     $("#criteriaStatus").textContent="서버 등록 완료 · "+criteria.title+" · 항목 "+criteria.items.length+"개 · 기준 해시 "+criteria.hash.slice(0,12);
     if(approval){$("#aiStatus").textContent="공식 기준이 바뀌었습니다. 검토 결과를 다시 생성해야 AI 심사를 할 수 있습니다.";}
@@ -104,7 +104,7 @@ function updateReport(ai=null){clearReport();const file=$("#file").files[0];
     "  문서 근거: "+s.document_evidence.join(" / "),"  문맥 근거: "+(s.context_evidence.join(" / ")||"없음"));}});
   if(!count)lines.push("본문 검토 후보 0개");
   lines.push("","승인 본문"+(approval?" · 승인 ID "+approval.approval_id.slice(0,8)+" · SHA-256 "+approval.text_sha256:""),approval?approval.text:"","","AI 심사");
-  if(ai){lines.push("모델 "+ai.model+" · 입력 SHA-256 "+ai.input_sha256);for(const it of ai.items)lines.push(it.criterion+" · "+it.sufficiency+" · "+it.status+" · "+(it.evidence||"근거 없음")+(it.flags.length?" · "+it.flags.join(" / "):""));lines.push(ai.notice);}
+  if(ai){lines.push("모델 "+ai.model+" · 입력 SHA-256 "+ai.input_sha256);for(const it of ai.items)lines.push(it.criterion+" · "+it.summary+(it.quote?" · 인용: "+it.quote:""));lines.push(ai.notice);}
   else lines.push("완료된 AI 심사 결과 없음");
   reportUrl=URL.createObjectURL(new Blob(["﻿"+lines.join("\n")],{type:"text/plain;charset=utf-8"}));const a=$("#reportDownload");a.href=reportUrl;a.download=file.name.replace(/\.pdf$/i,"")+"_검토보고서.txt";a.hidden=false;}
 /* ---------- review state ---------- */
@@ -140,11 +140,10 @@ $("#aiStart").onclick=async()=>{const revision=reviewRevision;const form=new For
   try{const r=await api("/ai-review",{method:"POST",body:form});if(revision!==reviewRevision)return;
     if(r.input!==approval.text)throw Error("모델 입력이 승인 본문과 다릅니다. 다시 검토하세요.");
     $("#aiStatus").textContent=r.model+" · 승인 본문으로 심사 완료 · "+r.elapsed_seconds+"초";updateReport(r);
-    const t=el("table");t.append(el("thead",{},el("tr",{},...["심사 항목","근거 문장(원문)","위치","근거 수준(AI)","상태","담당자 확인 사항"].map(h=>el("th",{text:h})))));const tb=el("tbody");
-    for(const it of r.items){const ev=it.evidence?el("button",{text:it.evidence,title:"승인 본문에서 위치 보기"}):el("span",{class:"muted",text:"근거 없음"});if(it.evidence)ev.onclick=()=>showEvidence(it.locations);
-      tb.append(el("tr",{},el("td",{text:it.criterion}),el("td",{},ev),el("td",{text:it.locations.map(l=>l.page+"쪽 "+l.line+"줄").join(", ")||"-"}),el("td",{text:it.sufficiency}),
-        el("td",{class:it.status==="근거 제시"?"ok":"flag",text:it.status}),el("td",{class:"flag",text:it.flags.join(" / ")||"-"})));}
-    t.append(tb);$("#aiOutput").append(t,el("p",{class:"muted",text:r.notice+" 근거가 원문에 있다는 사실이 그 근거가 해당 항목에 적합하다는 뜻은 아닙니다."}));}
+    const t=el("table");t.append(el("thead",{},el("tr",{},...["공식 기준 항목","AI 심사 보조 결과(모델 작성)","인용(승인 본문)","위치"].map(h=>el("th",{text:h})))));const tb=el("tbody");
+    for(const it of r.items){const q=it.quote?el("button",{text:it.quote,title:"승인 본문에서 위치 보기"}):el("span",{class:"muted",text:"-"});if(it.quote)q.onclick=()=>showEvidence(it.locations);
+      tb.append(el("tr",{},el("td",{text:it.criterion}),el("td",{text:it.summary}),el("td",{},q),el("td",{text:it.locations.map(l=>l.page+"쪽 "+l.line+"줄").join(", ")||"-"})));}
+    t.append(tb);$("#aiOutput").append(t,el("p",{class:"muted",text:r.notice}));}
   catch(e){if(revision===reviewRevision)$("#aiStatus").textContent=e.message;}finally{if(revision===reviewRevision)$("#aiStart").disabled=false;}};
 /* ---------- page view ---------- */
 function highlight(box){const m=$("#mark");["left","top","width","height"].forEach((k,i)=>m.style[k]=(box[i]*100)+"%");m.hidden=false;}

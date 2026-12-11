@@ -174,17 +174,17 @@ async function criteriaPage() {
   const sets = await api("/api/reviewer/criteria");
   const cards = sets.map(c => {
     const body = el("tbody");
-    const row = (it = { name: "", description: "", cues: [] }) => { const tr = el("tr", {}, el("td", {}, el("input", { type: "text", value: it.name, "aria-label": "항목 이름" })),
-      el("td", {}, el("input", { type: "text", value: it.description, "aria-label": "설명" })), el("td", {}, el("input", { type: "text", value: (it.cues || []).join(", "), "aria-label": "단서" })),
+    const row = (it = { name: "", description: "" }) => { const tr = el("tr", {}, el("td", {}, el("input", { type: "text", value: it.name, "aria-label": "항목 이름" })),
+      el("td", {}, el("input", { type: "text", value: it.description, "aria-label": "설명" })),
       el("td", {}, el("button", { text: "삭제", onclick: () => tr.remove() }))); body.append(tr); };
     c.items.forEach(i => row(i));
     const msg = el("p", { role: "status", class: "muted" });
     return el("div", { class: "card" }, el("div", { class: "topline" }, el("h2", { text: c.type_label + " · " + c.title }), el("span", { class: "badge stage", text: "현재 v" + c.version }),
       el("span", { class: "mono", text: "해시 " + c.hash.slice(0, 16) + "…" })),
-      el("table", {}, el("thead", {}, el("tr", {}, ...["항목 이름", "설명", "항목 단서(쉼표 구분)", ""].map(t => el("th", { text: t })))), body),
+      el("table", {}, el("thead", {}, el("tr", {}, ...["항목 이름", "설명", ""].map(t => el("th", { text: t })))), body),
       el("p", { class: "row" }, el("button", { text: "항목 추가", onclick: () => row() }), el("button", { text: "기본 템플릿 불러오기", onclick: () => { body.replaceChildren(); c.template.items.forEach(i => row(i)); } }),
         el("button", { class: "primary", text: "새 버전으로 저장", onclick: async () => {
-          const items = [...body.children].map(tr => { const [n, d, q] = tr.querySelectorAll("input"); return { name: n.value, description: d.value, cues: q.value.split(",").map(x => x.trim()).filter(Boolean) }; });
+          const items = [...body.children].map(tr => { const [n, d] = tr.querySelectorAll("input"); return { name: n.value, description: d.value }; });
           try { const r = await api("/api/reviewer/criteria/" + c.type, { method: "PUT", json: { items } }); msg.className = "ok"; msg.textContent = "저장됨 · v" + r.version + " · 이 기준으로 승인된 문서가 있었다면 승인이 무효화되고 담당자에게 알림이 갑니다."; setTimeout(criteriaPage, 1500); }
           catch (e) { msg.className = "err"; msg.textContent = e.message; } } })), msg,
       el("h3", { text: "버전 기록" }), el("ul", {}, c.versions.map(v => el("li", { class: "muted", text: `v${v.version} · ${fmt(v.created)} · ${v.created_by} · ${v.hash.slice(0, 12)}…` }))));
@@ -339,39 +339,39 @@ function approvalCard(d) {
   return c;
 }
 
-function showEvidence(locs) { document.querySelectorAll("#approvedText .hit").forEach(n => n.classList.remove("hit")); let first = null;
+function showQuote(locs) { document.querySelectorAll("#approvedText .hit").forEach(n => n.classList.remove("hit")); let first = null;
   for (const l of locs) { const n = document.querySelector(`#approvedText [data-key="${l.page}-${l.line}"]`); if (n) { n.classList.add("hit"); first = first || n; } } if (first) first.scrollIntoView({ block: "center", behavior: "smooth" }); }
 
 function aiCard(d) {
-  const c = el("div", { class: "card" }, el("h2", { text: "④ AI 심사 보조 (로컬 모델)" }));
+  const c = el("div", { class: "card" }, el("h2", { text: "④ AI 심사 (승인 본문만 입력)" }));
   const status = el("span", { role: "status", class: "muted" });
   const usable = d.approval && d.approval.usable;
-  c.append(el("p", { class: "muted", text: "서버가 담당자 권한·승인 기록·문서 해시·검토 결정·공식 기준을 다시 확인한 뒤 승인 본문만 로컬 모델에 보냅니다. 점수·순위·합격·채택 여부는 산출하지 않습니다." }),
+  const crit = d.criteria;
+  c.append(el("p", { class: "muted", text: "서버가 담당자 권한·승인 기록·문서 해시·검토 결정·공식 기준을 다시 확인한 뒤, 위 ③의 승인 본문만 로컬 모델에 보냅니다. AI 결과는 보조 자료이며 점수·순위·합격·채택 여부를 산출하지 않습니다." }),
+    crit ? el("p", {}, el("b", { text: `적용 공식 기준 v${crit.version}: ` }), crit.items.map(i => i.name).join(" · ")) : null,
     el("p", { class: "row" }, el("button", { class: "primary", disabled: !usable || !(d.mine || d.unassigned), text: "AI 심사 시작", onclick: async e => {
-      e.target.disabled = true; status.className = "muted"; status.textContent = "서버 재검증 후 로컬 모델이 분석 중입니다(CPU에서 1~2분 걸릴 수 있음)…";
+      e.target.disabled = true; status.className = "muted"; status.textContent = "서버 재검증 후 로컬 모델이 실행 중입니다(CPU에서 수 분 걸릴 수 있음)…";
       try { await api(`/api/reviewer/documents/${d.id}/ai-review`, { method: "POST", json: { approval_id: d.approval.id } }); documentPage(d.id); }
       catch (err) { status.className = "err"; status.textContent = err.message; e.target.disabled = false; } } }), status,
-      !usable ? el("span", { class: "muted", text: "유효한 서버 승인이 있어야 실행할 수 있습니다." }) : null));
+      !usable ? el("span", { class: "muted", text: "유효한 서버 승인이 있어야 실행할 수 있습니다(미실행)." }) : null));
   const ai = d.ai;
-  if (ai) {
-    const stale = !d.approval || ai.approval_id !== d.approval.id || !usable;
-    c.append(el("p", { class: stale ? "notice" : "muted", text: `${ai.model} · ${fmt(ai.created)} · ${ai.elapsed_seconds}초 · 공식 기준 v${ai.criteria_version} · 모델 입력 = 승인 본문(해시 일치)` + (stale ? " · 이 결과 이후 승인이 바뀌었거나 무효화됐습니다. 참고용으로만 보세요." : "") }),
-      el("table", {}, el("thead", {}, el("tr", {}, ...["심사 항목", "원문 근거 (승인 본문, 클릭 시 위치)", "근거 수준", "AI 해석 (모델 작성, 원문 아님)", "담당자 확인 사항 · 경고", "상태"].map(t => el("th", { text: t })))),
-        el("tbody", {}, ai.items.map(it => el("tr", {}, el("td", {}, el("b", { text: it.criterion })),
-          el("td", {}, it.evidence ? el("button", { class: "quote", style: "text-align:left", onclick: () => showEvidence(it.locations), text: it.evidence }) : el("span", { class: "muted", text: "근거 없음" }),
-            el("div", { class: "muted", text: it.locations.map(l => l.page + "쪽 " + l.line + "줄").join(", ") })),
-          el("td", {}, el("span", { text: it.sufficiency }), it.gap_reason ? el("div", { class: "muted", text: "부족 이유: " + it.gap_reason }) : null),
-          el("td", {}, it.interpretation ? el("div", { class: "ai-note" }, el("small", { text: "AI 해석" }), it.interpretation) : el("span", { class: "muted", text: it.interpretation_status === "표시" ? "AI 해석 없음" : it.interpretation_status })),
-          el("td", {}, el("ul", { style: "margin:0;padding-left:16px" }, [...it.check_items.map(t => el("li", { text: t })), ...it.flags.map(t => el("li", { class: "flag", text: t }))])),
-          el("td", { class: it.status === "근거 제시" ? "ok" : "flag", text: it.status }))))),
-      el("p", { class: "muted", text: ai.notice + " 근거가 승인 본문에 있다는 사실이 그 근거가 해당 항목에 적합하다는 뜻은 아닙니다." }));
-  }
+  if (!ai) { c.append(el("p", { class: "muted", text: "AI 심사 실행 기록 없음" })); return c; }
+  const stale = !d.approval || ai.approval_id !== d.approval.id || !usable;
+  c.append(el("p", { class: stale ? "notice" : "muted", text: `실행 완료 · ${ai.model} · ${fmt(ai.created)} · 실행 시간 ${ai.elapsed_seconds}초 · 공식 기준 v${ai.criteria_version} · 승인 ID ${ai.approval_id.slice(0, 8)}… · 모델 입력 SHA-256 = 승인 본문 SHA-256` + (stale ? " · 이 결과 이후 승인이 바뀌었거나 무효화됐습니다. 참고용으로만 보세요." : "") }));
+  if (!ai.items.length || !("summary" in ai.items[0])) { c.append(el("p", { class: "muted", text: "이전 버전(v14.0) 형식으로 저장된 결과입니다. 다시 실행하면 현재 형식으로 표시됩니다." })); return c; }
+  c.append(el("table", {}, el("thead", {}, el("tr", {}, ...["공식 기준 항목", "AI 심사 보조 결과 (모델 작성)", "인용 (승인 본문, 클릭 시 위치)"].map(t => el("th", { text: t })))),
+      el("tbody", {}, ai.items.map(it => el("tr", {}, el("td", {}, el("b", { text: it.criterion })),
+        el("td", {}, el("div", { class: "ai-note" }, it.summary || "(내용 없음)")),
+        el("td", {}, it.quote ? el("button", { class: "quote", style: "text-align:left", onclick: () => showQuote(it.locations), text: it.quote }) : el("span", { class: "muted", text: "-" }),
+          el("div", { class: "muted", text: it.locations.map(l => l.page + "쪽 " + l.line + "줄").join(", ") }),
+          it.quotes_kept_manipulation ? el("div", { class: "flag", text: "담당자가 사유를 남기고 유지한 조작 의심 문장" }) : null))))),
+    el("p", { class: "muted", text: ai.notice }));
   return c;
 }
 
 function finalCard(d) {
   const r = d.review || {};
-  const f = { opinion: el("textarea", { maxlength: 2000 }), followup: el("textarea", { maxlength: 2000 }), ai_comment: el("textarea", { maxlength: 2000 }), public_result: el("textarea", { maxlength: 2000 }) };
+  const f = { opinion: el("textarea", { maxlength: 2000 }), followup: el("textarea", { maxlength: 2000 }), public_result: el("textarea", { maxlength: 2000 }) };
   Object.entries(f).forEach(([k, t]) => t.value = r[k] || "");
   const completed = el("input", { type: "checkbox" }), publish = el("input", { type: "checkbox" });
   completed.checked = !!r.completed; publish.checked = !!r.published;
@@ -379,7 +379,7 @@ function finalCard(d) {
   const c = el("div", { class: "card" }, el("h2", { text: "⑤ 최종 검토 및 결과 공개" }),
     el("p", { class: "muted", text: "AI 결과와 별도로 저장되는 담당자 기록입니다. 저장할 때마다 새 개정으로 남습니다. 제출자에게는 '공개' 체크 시의 공개 결과만 보입니다." }),
     el("label", { text: "최종 검토 의견 (내부)" }), f.opinion, el("label", { text: "추가 확인이 필요한 사항 (내부)" }), f.followup,
-    el("label", { text: "AI가 제시한 근거에 대한 담당자 의견 (내부)" }), f.ai_comment, el("label", { text: "제출자에게 공개할 결과" }), f.public_result,
+    el("label", { text: "제출자에게 공개할 결과" }), f.public_result,
     el("p", { class: "row" }, el("label", { style: "font-weight:400;margin:0" }, completed, " 검토 완료"), el("label", { style: "font-weight:400;margin:0" }, publish, " 제출자에게 결과 공개"),
       el("button", { class: "primary", disabled: !d.mine && !d.unassigned, text: "저장", onclick: async () => {
         try { const res = await api(`/api/reviewer/documents/${d.id}/final`, { method: "POST", json: { ...Object.fromEntries(Object.entries(f).map(([k, t]) => [k, t.value])), completed: completed.checked, publish: publish.checked } });

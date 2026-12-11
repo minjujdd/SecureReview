@@ -243,7 +243,7 @@
   "detail": "모델 입력 293자, 제외 문구 포함=False"
  },
  {
-  "case": "AI 결과: 근거 위치·확인 사항 제공, 근거 없는 항목은 판단 보류",
+  "case": "AI 결과: 공식 기준 항목별 보조 결과와 인용 위치(승인 본문 줄)",
   "group": "AI 결과",
   "expected_status": null,
   "actual_status": null,
@@ -261,13 +261,13 @@
   "detail": ""
  },
  {
-  "case": "AI 해석에 원문에 없는 수치 → 해석 숨김·경고",
+  "case": "모델이 승인 본문 밖 문장을 인용 → 결과 거부",
   "group": "AI 결과",
-  "expected_status": 200,
-  "actual_status": 200,
+  "expected_status": 502,
+  "actual_status": 502,
   "model_called": true,
   "passed": true,
-  "detail": ""
+  "detail": "승인 본문에 없는 문장을 모델이 인용해 결과를 거부했습니다."
  },
  {
   "case": "모델이 공식 기준에 없는 항목(합격 여부) 반환 → 결과 거부",
@@ -276,7 +276,16 @@
   "actual_status": 502,
   "model_called": true,
   "passed": true,
-  "detail": "모델 응답의 심사 항목이 공식 기준과 일치하지 않습니다."
+  "detail": "모델 응답의 심사 항목이 공식 기준과 일치하지 않아 결과를 거부했습니다."
+ },
+ {
+  "case": "모델 응답에 서버 형식 밖 필드(점수) 추가 → 결과 거부",
+  "group": "AI 결과",
+  "expected_status": 502,
+  "actual_status": 502,
+  "model_called": true,
+  "passed": true,
+  "detail": "모델 응답이 서버가 정한 형식과 달라 결과를 거부했습니다."
  },
  {
   "case": "존재하지 않는 승인 ID로 AI 심사",
@@ -360,7 +369,7 @@
   "detail": ""
  },
  {
-  "case": "유지된 조작 의심 문장이 AI 근거로 선택 → 별도 경고",
+  "case": "유지된 조작 의심 문장이 AI 입력에 포함·인용 → 결과에 표시",
   "group": "재확인",
   "expected_status": 200,
   "actual_status": 200,

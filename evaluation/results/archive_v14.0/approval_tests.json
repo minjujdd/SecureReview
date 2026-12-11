@@ -1,0 +1,138 @@
+[
+ {
+  "case": "정상 승인 → AI 요청 허용, 제외 문장 미전송",
+  "expected_status": 200,
+  "actual_status": 200,
+  "model_called": true,
+  "passed": true,
+  "detail": "모델 입력 293자, 제외 문장 포함 여부=False"
+ },
+ {
+  "case": "검사·승인 없이 임의 approval_id로 AI 요청",
+  "expected_status": 404,
+  "actual_status": 404,
+  "model_called": false,
+  "passed": true,
+  "detail": "승인 기록이 없습니다. 검토 결과를 다시 생성하세요."
+ },
+ {
+  "case": "미검토 후보가 남은 상태로 승인 요청",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "현재 문서의 모든 후보를 검토해 주세요."
+ },
+ {
+  "case": "판단 보류(hold) 후보가 남은 상태로 승인 요청",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "미검토 또는 보류 항목이 있습니다."
+ },
+ {
+  "case": "승인 이후 검토 결정 변경 → 이전 승인 재사용",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "더 최근의 검토 결정이 있어 이 승인은 무효입니다."
+ },
+ {
+  "case": "승인 이후 문서 내용 변경",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "승인한 문서와 현재 파일이 다릅니다. 다시 분석하세요."
+ },
+ {
+  "case": "다른 문서의 승인 정보 재사용",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "승인한 문서와 현재 파일이 다릅니다. 다시 분석하세요."
+ },
+ {
+  "case": "암호화 첨부(구조 검사 미완료) 문서 승인",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "원본 구조 검사 결과에 따라 승인이 보류되었습니다."
+ },
+ {
+  "case": "검사 미완료(OCR 실패) 문서 승인",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "본문 검사 미완료 · OCR 실행 또는 텍스트층 확인 필요 · 1쪽"
+ },
+ {
+  "case": "승인 이후 공식 심사 기준 변경",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "승인 이후 공식 심사 기준이 변경됐습니다. 검토 결과를 다시 생성하세요."
+ },
+ {
+  "case": "세션 없이 서버 API 직접 호출",
+  "expected_status": 401,
+  "actual_status": 401,
+  "model_called": false,
+  "passed": true,
+  "detail": "로그인이 필요하거나 세션이 만료됐습니다."
+ },
+ {
+  "case": "다른 세션에서 승인 ID 사용",
+  "expected_status": 403,
+  "actual_status": 403,
+  "model_called": false,
+  "passed": true,
+  "detail": "다른 세션의 승인 기록은 사용할 수 없습니다."
+ },
+ {
+  "case": "API에 임의 text·decisions 필드 추가",
+  "expected_status": 200,
+  "actual_status": 200,
+  "model_called": true,
+  "passed": true,
+  "detail": "서버 저장 승인 본문만 전송됨"
+ },
+ {
+  "case": "공식 심사 기준 미등록 상태에서 승인",
+  "expected_status": 409,
+  "actual_status": 409,
+  "model_called": false,
+  "passed": true,
+  "detail": "공식 심사 기준을 먼저 등록하세요."
+ },
+ {
+  "case": "원문에 없는 AI 인용 반환",
+  "expected_status": 502,
+  "actual_status": 502,
+  "model_called": true,
+  "passed": true,
+  "detail": "승인 본문에 없는 문장을 모델이 근거로 반환해 결과를 거부했습니다."
+ },
+ {
+  "case": "공식 기준에 없는 항목(합격 여부) 반환",
+  "expected_status": 502,
+  "actual_status": 502,
+  "model_called": true,
+  "passed": true,
+  "detail": "모델 응답의 심사 항목이 공식 기준과 일치하지 않습니다."
+ },
+ {
+  "case": "출력 스키마 항목 = 서버 등록 기준과 동일",
+  "expected_status": 200,
+  "actual_status": 200,
+  "model_called": true,
+  "passed": true,
+  "detail": "프로젝트 경험, 수행한 역할, 활동 결과, 직무 관련 기술"
+ }
+]

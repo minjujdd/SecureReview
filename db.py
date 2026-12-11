@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS ai_results (
   result TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS reviews (
   id INTEGER PRIMARY KEY AUTOINCREMENT, document_id TEXT NOT NULL, reviewer_id INTEGER NOT NULL, revision INTEGER NOT NULL,
-  opinion TEXT NOT NULL, followup TEXT NOT NULL, ai_comment TEXT NOT NULL, completed INTEGER NOT NULL,
+  opinion TEXT NOT NULL, followup TEXT NOT NULL, completed INTEGER NOT NULL,
   public_result TEXT NOT NULL, published INTEGER NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, document_id TEXT, kind TEXT NOT NULL,
@@ -127,8 +127,14 @@ def init():
     try:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
+        # v14.0 databases still have reviews.ai_comment (removed in v14.1); old rows are kept, new rows store ''.
+        global REVIEWS_LEGACY_AI_COMMENT
+        REVIEWS_LEGACY_AI_COMMENT = any(r[1] == "ai_comment" for r in conn.execute("PRAGMA table_info(reviews)"))
     finally:
         conn.close()
+
+
+REVIEWS_LEGACY_AI_COMMENT = False
 
 
 def sha(value):
