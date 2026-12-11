@@ -34,6 +34,7 @@
 ## 4. 검증
 - 회귀: check_approval 17/17, check_ai·check_outputs·check_line 통과(v14 코드에서 재실행).
 - 실험 E(`evaluation/results/platform_tests.json`): 64/64. 첫 실행은 63/64였다. ‘승인 이후 검토 결정 변경’ 케이스가 같은 결정(제외→제외)을 다시 보내 서버가 변경 없음으로 처리했기 때문이며, 테스트를 실제 변경(제외→보류)으로 고친 뒤 통과했다(서버 코드 수정 없음).
+- 발표 자료: `presentation/SecureReview_Final_Presentation_v3.pptx·.pdf`(본문 21장 + 부록 A1~A10, v1·v2는 그대로), 대본 `docs/presentation_script_v3.md`(약 11.4분), 빌드 소스 `presentation/build_v3/`(v2 슬라이드를 그대로 재사용하고 v14 슬라이드를 추가, 화면은 모두 실제 캡처).
 - 실제 모델 종단 실행: 데모 서비스에서 브라우저로 제출→검토→승인→AI 심사(qwen2.5:3b, CPU 273초)→최종 검토→공개를 1회 실행해 화면을 캡처했다. 통계적 성능 평가가 아니다.
 
 ---
