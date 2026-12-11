@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 port=8012
-if curl -fsS --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null | grep -q 'SecureReview · v12'; then
+if curl -fsS --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null | grep -q 'SecureReview'; then
   open "http://127.0.0.1:$port/"
   exit 0
 fi
@@ -25,9 +25,9 @@ fi
 if ! ollama show qwen2.5:3b >/dev/null 2>&1; then ollama pull qwen2.5:3b; fi
 if [ ! -x .venv/bin/python ]; then python3 -m venv .venv; fi
 .venv/bin/python -m pip install -r requirements.txt || exit 1
-echo "SecureReview v12 주소: http://127.0.0.1:$port"
+echo "SecureReview v13 주소: http://127.0.0.1:$port"
 ( for i in {1..20}; do
-    if curl -fsS --max-time 1 "http://127.0.0.1:$port/" 2>/dev/null | grep -q 'SecureReview · v12'; then
+    if curl -fsS --max-time 1 "http://127.0.0.1:$port/" 2>/dev/null | grep -q 'SecureReview'; then
       open "http://127.0.0.1:$port/"; break
     fi
     sleep 1
