@@ -25,7 +25,7 @@ figure{position:relative;margin:8px 0 0;border:1px solid #e1e9e6}figure img{widt
 #approvedText{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#f6f9f8;border-radius:8px;padding:8px;font-size:14px}#approvedText div{padding:1px 4px}#approvedText .n{color:#8aa39d;font-size:11px;margin-right:8px;font-family:ui-monospace,monospace}#approvedText .hit{background:#ffe08a}#approvedText .kept{border-left:3px solid #d6a253}
 .flag{color:#7a4c08;font-size:13px}.ok{color:#1d5a46}
 </style>
-<header><b>SecureReview</b><span>간접 프롬프트 인젝션 방어 및 사용자 검토 기반 AI 문서 심사 보안 웹서비스 · v13</span></header>
+<header><b>SecureReview</b><span>단일 PDF 검사 작업대 (v13 화면 · 담당자 전용, 저장되지 않음)</span><a href="/app" style="color:#fff;margin-left:auto">← 통합 심사 플랫폼</a></header>
 <nav id="steps"><span data-s="1">① 공식 심사 기준</span><span data-s="2">② PDF 제출</span><span data-s="3">③ 구조·본문 검사</span><span data-s="4">④ 담당자 검토</span><span data-s="5">⑤ 승인 본문</span><span data-s="6">⑥ AI 심사 보조</span></nav>
 <main>
 <div class="card" id="criteriaCard"><h2><span class="step">1</span>심사 유형 및 공식 심사 기준</h2>
@@ -68,7 +68,8 @@ const RISK={manipulation:"심사 조작 의심",review:"사용자 검토 필요"
 const KIND={manipulation:"문맥 · 심사 조작 의심",quote:"문맥 · 인용·설명",uncertain:"문맥 · 판단 필요",visual:"시각 · 숨김 특성",ocr:"OCR · 화면과 추출 텍스트 차이"};
 function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")n.className=v;else if(k==="text")n.textContent=v;else n.setAttribute(k,v);}n.append(...kids);return n;}
 function setStep(n){document.querySelectorAll("#steps span").forEach(s=>{const k=Number(s.dataset.s);s.className=k<n?"done":k===n?"on":"";});}
-async function api(url,opts){const r=await fetch(url,opts);const type=r.headers.get("content-type")||"";const body=type.includes("json")?await r.json():await r.blob();if(!r.ok)throw Error(body.detail||("요청 실패 "+r.status));return body;}
+let CSRF="";async function csrfToken(){if(!CSRF){const r=await fetch("/api/me");if(!r.ok){location.href="/login";throw Error("로그인이 필요합니다.");}CSRF=(await r.json()).csrf;}return CSRF;}
+async function api(url,opts={}){if(opts.method&&opts.method!=="GET")opts.headers={...(opts.headers||{}),"X-CSRF-Token":await csrfToken()};const r=await fetch(url,opts);const type=r.headers.get("content-type")||"";const body=type.includes("json")?await r.json():await r.blob();if(!r.ok)throw Error(body.detail||("요청 실패 "+r.status));return body;}
 /* ---------- 1. criteria ---------- */
 let templates={};
 function criteriaRow(item={name:"",description:"",cues:[]}){

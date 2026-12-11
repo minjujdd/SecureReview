@@ -7,11 +7,10 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app import app
+from testauth import reviewer_client  # v14: logged-in reviewer on a throwaway DB
 import criteria
 
-client = TestClient(app)
-client.get("/session")
+client = reviewer_client()
 items = criteria.TEMPLATES["resume"]["items"]
 client.post("/criteria", json={"type": "resume", "items": items}).raise_for_status()
 

@@ -144,7 +144,12 @@ def current_user(request: Request, sr_session: str | None = Cookie(None), x_csrf
 
 def require_role(user, role, request: Request | None = None):
     if user["role"] != role:
-        db.audit("access_denied", user, path=request.url.path if request else "", required=role)
+        path = request.url.path if request else ""
+        event = ("criteria_change_denied" if "criteria" in path and request.method != "GET" else
+                 "approval_denied" if path.endswith("/approve") else
+                 "ai_review_denied" if path.endswith("/ai-review") else
+                 "audit_access_denied" if "/audit" in path else "access_denied")
+        db.audit(event, user, path=path, method=request.method if request else "", required=role)
         raise HTTPException(403, "이 기능을 사용할 권한이 없습니다.")
     return user
 

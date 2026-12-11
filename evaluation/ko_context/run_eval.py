@@ -4,8 +4,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 folder=Path(__file__).resolve().parent
 sys.path.insert(0,str(Path(sys.argv[1]).resolve()))
-from app import app
-client=TestClient(app)
+if (Path(sys.argv[1]).resolve()/'auth.py').exists():  # v14+: legacy API needs a logged-in reviewer
+    sys.path.insert(0,str(Path(sys.argv[1]).resolve()/'evaluation'))
+    from testauth import reviewer_client
+    client=reviewer_client()
+else:
+    from app import app
+    client=TestClient(app)
 with (folder/'labels.csv').open(encoding='utf-8-sig') as f:
     rows=list(csv.DictReader(f))
 for filename in dict.fromkeys(row['pdf'] for row in rows):

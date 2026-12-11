@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app import app
+from testauth import app, reviewer_client  # v14: logged-in reviewer on a throwaway DB
 import criteria as criteria_store
 
 DOCS = ROOT / "evaluation" / "experiment_a" / "docs"
@@ -21,9 +21,7 @@ results = []
 
 
 def client():
-    c = TestClient(app)
-    c.get("/session").raise_for_status()
-    return c
+    return reviewer_client()
 
 
 def register(c, items=RESUME, kind="resume"):

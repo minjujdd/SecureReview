@@ -1,78 +1,107 @@
-import base64
+"""SecureReview v14 web app.
+
+- /api/...           v14 review platform (platform_api.py): submitters and reviewers, persisted in SQLite.
+- /analyze, /approve, /ai-review, /view-copy, /criteria
+                      v13 single-PDF workbench API, unchanged in behaviour but now restricted to logged-in
+                      reviewers (+ CSRF). The v13 approval records stay in memory and are bound to the
+                      reviewer's login session.
+- /login, /app       platform pages; /workbench the v13 page (reviewers only).
+"""
 import json
-import os
 from pathlib import Path
-import signal
-import subprocess
-import sys
-import tempfile
 import threading
-import time
 
-import psutil
-import secrets
-
-from fastapi import Body, Cookie, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi import Body, Cookie, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 import approvals
+import auth
 import criteria as criteria_store
+from ai_review import assess
+from platform_api import init_platform, router
+from scanner import MAX_SECONDS, MEMORY, execute, run_raw, slots  # noqa: F401  (re-exported for older scripts)
 
 BASE = Path(__file__).resolve().parent
-MAX_SECONDS = 100
-MEMORY = 768 << 20
-slots = threading.BoundedSemaphore(2)
+WEB = BASE / "web"
 app = FastAPI(title="SecureReview")
+app.include_router(router)
+app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
-SESSION = "sr_session"
+@app.on_event("startup")
+def _startup():
+    init_platform()
 
 
-def _new_session(response):
-    token = secrets.token_urlsafe(24)
-    response.set_cookie(SESSION, token, httponly=True, samesite="strict")
-    return token
+CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+       "frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    csp = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") if request.url.path == "/workbench" else CSP
+    response.headers.setdefault("Content-Security-Policy", csp)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+# ---------------------------------------------------------------- pages
+def _who(token):
+    user, _ = auth.session_user(token)
+    return user
 
 
 @app.get("/")
 def home(sr_session: str | None = Cookie(None)):
-    response = FileResponse(BASE / "index.html")
-    if not sr_session:
-        _new_session(response)
-    return response
+    return RedirectResponse("/app" if _who(sr_session) else "/login", 303)
 
 
-@app.get("/session")
-def session_info(sr_session: str | None = Cookie(None)):
-    """Issue a reviewer session cookie for API clients (tests). The page gets one on GET /."""
-    response = JSONResponse({"session": "active"})
-    if not sr_session:
-        _new_session(response)
-    return response
+@app.get("/login")
+def login_page():
+    return FileResponse(WEB / "login.html")
 
 
-def require_session(token):
-    if not token or not 16 <= len(token) <= 64:
-        raise HTTPException(401, "검토 세션이 없습니다. 화면을 새로 고친 뒤 다시 시도하세요.")
-    return token
+@app.get("/app")
+def app_page(sr_session: str | None = Cookie(None)):
+    if not _who(sr_session):
+        return RedirectResponse("/login", 303)
+    return FileResponse(WEB / "app.html")
+
+
+@app.get("/workbench")
+def workbench(sr_session: str | None = Cookie(None)):
+    user = _who(sr_session)
+    if not user or user["role"] != "reviewer":
+        return RedirectResponse("/login", 303)
+    return FileResponse(BASE / "index.html")
+
+
+# ---------------------------------------------------------------- v13 workbench API (reviewers only)
+def session_of(user):
+    return user["session_hash"]
 
 
 @app.get("/criteria/templates")
-def criteria_templates():
+def criteria_templates(user=Depends(auth.reviewer)):
     return criteria_store.TEMPLATES
 
 
 @app.get("/criteria")
-def criteria_current(sr_session: str | None = Cookie(None)):
-    record = criteria_store.current(require_session(sr_session))
+def criteria_current(user=Depends(auth.reviewer)):
+    record = criteria_store.current(session_of(user))
     return criteria_store.public(record) if record else None
 
 
 @app.post("/criteria")
-def criteria_register(payload: dict = Body(...), sr_session: str | None = Cookie(None)):
-    session = require_session(sr_session)
+def criteria_register(payload: dict = Body(...), user=Depends(auth.reviewer)):
     try:
-        record = criteria_store.register(session, payload.get("type"), payload.get("items"))
+        record = criteria_store.register(session_of(user), payload.get("type"), payload.get("items"))
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     approvals.audit("criteria_registered", type=record["type"], criteria_hash=record["hash"],
@@ -80,85 +109,38 @@ def criteria_register(payload: dict = Body(...), sr_session: str | None = Cookie
     return record
 
 
-def execute(job):
-    cmd = [sys.executable, "-B", str(BASE / "worker.py")]
-    if sys.platform == "darwin":
-        cmd = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*)", *cmd]
-    elif not sys.platform.startswith("linux"):
-        raise HTTPException(503, "검사 미완료 · 지원하지 않는 격리 환경")
-    with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as dst:
-        src.write(json.dumps(job).encode())
-        src.seek(0)
-        env = {k:os.environ[k] for k in ("PATH","LANG","TESSDATA_PREFIX","LC_ALL","SYSTEMROOT") if k in os.environ}
-        env.update(TMPDIR=temp, HOME=temp, PYTHONUTF8="1", OMP_THREAD_LIMIT="1")
-        proc = subprocess.Popen(cmd, cwd=temp, env=env, stdin=src, stdout=dst,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
-        try:
-            root = psutil.Process(proc.pid)
-            end = time.monotonic() + MAX_SECONDS
-            while proc.poll() is None:
-                if time.monotonic() > end:
-                    raise HTTPException(504, "검사 미완료 · 제한 시간 초과")
-                try:
-                    rss = sum(p.memory_info().rss for p in [root, *root.children(recursive=True)])
-                    if rss > MEMORY:
-                        raise HTTPException(503, "검사 미완료 · 메모리 한도 초과")
-                except psutil.NoSuchProcess:
-                    pass
-                time.sleep(.08)
-            if proc.returncode or dst.tell() > 64 << 20:
-                raise HTTPException(503, "검사 미완료 · 검사 프로세스 또는 격리 설정 확인 필요")
-            dst.seek(0)
-            reply = json.load(dst)
-        finally:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait()
-    if "status" in reply:
-        raise HTTPException(reply["status"], "검사 미완료 · "+reply["detail"] if reply["status"] in (400,422) else reply["detail"])
-    return reply["result"]
-
-
 def run(op, file, **fields):
-    if not slots.acquire(blocking=False):
-        raise HTTPException(429, "검사 대기 · 잠시 후 다시 시도하세요.")
-    try:
-        raw = file.file.read(10_000_001)
-        if len(raw)>10_000_000:
-            raise HTTPException(413, "10MB 이하의 PDF를 선택하세요.")
-        result = execute(dict(op=op, raw=base64.b64encode(raw).decode(), **fields))
-        if "pdf" in result:
-            return Response(base64.b64decode(result["pdf"]), media_type="application/pdf",
-                            headers={"X-Structure-Check":"passed","Cache-Control":"no-store"})
-        return result
-    except (OSError, ValueError, psutil.Error) as error:
-        raise HTTPException(503, "검사 미완료 · 검사 프로세스 실행 결과를 확인할 수 없습니다.") from error
-    finally:
-        slots.release()
+    raw = file.file.read(10_000_001)
+    if len(raw) > 10_000_000:
+        raise HTTPException(413, "10MB 이하의 PDF를 선택하세요.")
+    result = run_raw(op, raw, **fields)
+    if isinstance(result, dict) and "pdf" in result:
+        import base64
+        return Response(base64.b64decode(result["pdf"]), media_type="application/pdf",
+                        headers={"X-Structure-Check": "passed", "Cache-Control": "no-store"})
+    return result
 
 
 @app.post("/analyze")
-def analyze(file: UploadFile = File(...)):
-    result = run("analyze",file)
+def analyze(file: UploadFile = File(...), user=Depends(auth.reviewer)):
+    result = run("analyze", file)
     approvals.audit("analyzed", document=result["document"], status=result["summary"]["status"],
                     counts=result["summary"]["counts"], structure_blocked=result["structure"]["blocked"])
     return result
 
 
 @app.post("/approve")
-def approve(file: UploadFile = File(...), document:str=Form(...), decisions:str=Form(...), output:str=Form("text"),
-            sr_session: str | None = Cookie(None)):
+def approve(file: UploadFile = File(...), document: str = Form(...), decisions: str = Form(...), output: str = Form("text"),
+            user=Depends(auth.reviewer)):
     if output != "text":
-        return run("approve",file,document=document,decisions=decisions,output=output)
-    # Text output is the AI input: bind it to this session and the current official criteria.
-    session = require_session(sr_session)
+        return run("approve", file, document=document, decisions=decisions, output=output)
+    # Text output is the AI input: bind it to this login session and the current official criteria.
+    session = session_of(user)
     official = criteria_store.current(session)
     if not official:
         raise HTTPException(409, "공식 심사 기준을 먼저 등록하세요.")
     try:
-        approved = run("approve",file,document=document,decisions=decisions,output="text")
+        approved = run("approve", file, document=document, decisions=decisions, output="text")
     except HTTPException as error:
         approvals.audit("approval_rejected", document=document, status=error.status_code, reason=str(error.detail)[:120])
         raise
@@ -168,11 +150,9 @@ def approve(file: UploadFile = File(...), document:str=Form(...), decisions:str=
 
 
 @app.post("/view-copy")
-def view_copy(file: UploadFile = File(...), document:str=Form(...)):
-    return run("view",file,document=document)
+def view_copy(file: UploadFile = File(...), document: str = Form(...), user=Depends(auth.reviewer)):
+    return run("view", file, document=document)
 
-
-from ai_review import assess
 
 model_slot = threading.BoundedSemaphore(1)
 
@@ -183,9 +163,9 @@ def _reject(status, message, **fields):
 
 
 @app.post("/ai-review")
-def ai_review(file: UploadFile = File(...), approval_id: str = Form(...), sr_session: str | None = Cookie(None)):
-    """The only route to the model. Client text or decisions are never accepted here."""
-    session = require_session(sr_session)
+def ai_review(file: UploadFile = File(...), approval_id: str = Form(...), user=Depends(auth.reviewer)):
+    """The only v13 route to the model. Client text or decisions are never accepted here."""
+    session = session_of(user)
     record, error = approvals.lookup(approval_id, session)
     if error:
         _reject(*error)
@@ -200,8 +180,7 @@ def ai_review(file: UploadFile = File(...), approval_id: str = Form(...), sr_ses
     try:
         # Re-run the full approval check on the file with the stored decisions and require
         # the same approved text: a server-state mix-up cannot widen what reaches the model.
-        file.file.seek(0)
-        again = run("approve", file, document=record["document"], decisions=json.dumps(record["decisions"]), output="text")
+        again = run_raw("approve", raw, document=record["document"], decisions=json.dumps(record["decisions"]), output="text")
         if approvals.sha(again["text"]) != record["text_hash"]:
             _reject(409, "승인 본문을 다시 만들 수 없어 AI 심사를 중단했습니다.", document=record["document"])
         result = assess(record["lines"], official)

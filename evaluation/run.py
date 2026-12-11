@@ -10,13 +10,12 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app import app
+from testauth import reviewer_client  # v14: logged-in reviewer on a throwaway DB
 
 folder = Path(__file__).resolve().parent
-client = TestClient(app)
+client = reviewer_client()
 # v13: text approval requires a reviewer session and registered official criteria.
 import criteria as _criteria
-client.get("/session")
 client.post("/criteria", json={"type": "resume", "items": _criteria.TEMPLATES["resume"]["items"]}).raise_for_status()
 
 def submit(route, raw, **fields):

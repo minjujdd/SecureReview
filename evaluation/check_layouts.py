@@ -15,11 +15,17 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     sys.path.insert(0, str(args.project.resolve()))
-    from app import app
-    rows = []
-    with TestClient(app) as client:
-        import criteria as _criteria
+    if (args.project / "auth.py").exists():  # v14+: legacy API needs a logged-in reviewer
+        sys.path.insert(0, str(root / "evaluation"))
+        from testauth import reviewer_client
+        client = reviewer_client()
+    else:
+        from app import app
+        client = TestClient(app)
         client.get("/session")
+    rows = []
+    if True:
+        import criteria as _criteria
         client.post("/criteria", json={"type": "resume", "items": _criteria.TEMPLATES["resume"]["items"]}).raise_for_status()
         for path in sorted((root / "evaluation" / "layouts").glob("*.pdf")):
             files = {"file": (path.name, path.read_bytes(), "application/pdf")}
