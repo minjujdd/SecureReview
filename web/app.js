@@ -38,7 +38,7 @@ async function api(url, opts = {}) {
   return body;
 }
 function download(blob, name) { const url = URL.createObjectURL(blob); const a = el("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
-function view(...kids) { clearInterval(timer); timer = null; const v = $("#view"); v.replaceChildren(...kids); window.scrollTo(0, 0); return v; }
+function view(...kids) { clearInterval(timer); timer = null; const v = $("#view"); v.replaceChildren(...kids.filter(k => k !== null && k !== undefined && k !== false)); window.scrollTo(0, 0); return v; }
 function errorBox(e) { return el("p", { class: "err", role: "alert", text: e.message || String(e) }); }
 
 /* ---------------------------------------------------------------- shell */
@@ -201,7 +201,7 @@ async function auditPage(filter = "") {
   const denied = e => /denied|failure|rejected|invalidated/.test(e);
   view(el("div", { class: "topline" }, el("h1", { text: "보안 감사 로그" }), el("span", { class: "spacer" }), sel),
     el("p", { class: chain.ok ? "box-ok" : "notice", text: chain.ok ? `해시 체인 확인: ${chain.rows}건 일치. (DB 파일을 직접 고친 경우를 탐지하기 위한 장치이며, 위변조를 원천적으로 막는 로그 시스템은 아닙니다.)` : `해시 체인 불일치: ${chain.broken_at}번 기록부터 변경이 의심됩니다.` }),
-    el("div", { class: "card" }, el("table", {}, el("thead", {}, el("tr", {}, ...["#", "일시", "이벤트", "사용자", "세부 정보"].map(t => el("th", { text: t })))),
+    el("div", { class: "card" }, el("table", { class: "audit" }, el("thead", {}, el("tr", {}, ...["#", "일시", "이벤트", "사용자", "세부 정보"].map(t => el("th", { text: t })))),
       el("tbody", {}, rows.map(a => el("tr", {}, el("td", { class: "mono", text: String(a.id) }), el("td", { text: fmt(a.time) }),
         el("td", {}, el("span", { class: denied(a.event) ? "err" : "", text: AUDIT_LABEL[a.event] || a.event })),
         el("td", { text: a.username ? a.username + " (" + (a.actor_role === "reviewer" ? "담당자" : "제출자") + ")" : "-" }),
@@ -361,7 +361,7 @@ function aiCard(d) {
           el("td", {}, it.evidence ? el("button", { class: "quote", style: "text-align:left", onclick: () => showEvidence(it.locations), text: it.evidence }) : el("span", { class: "muted", text: "근거 없음" }),
             el("div", { class: "muted", text: it.locations.map(l => l.page + "쪽 " + l.line + "줄").join(", ") })),
           el("td", {}, el("span", { text: it.sufficiency }), it.gap_reason ? el("div", { class: "muted", text: "부족 이유: " + it.gap_reason }) : null),
-          el("td", {}, it.interpretation ? el("div", { class: "ai-note" }, el("small", { text: "AI 해석" }), it.interpretation) : el("span", { class: "muted", text: it.interpretation_status })),
+          el("td", {}, it.interpretation ? el("div", { class: "ai-note" }, el("small", { text: "AI 해석" }), it.interpretation) : el("span", { class: "muted", text: it.interpretation_status === "표시" ? "AI 해석 없음" : it.interpretation_status })),
           el("td", {}, el("ul", { style: "margin:0;padding-left:16px" }, [...it.check_items.map(t => el("li", { text: t })), ...it.flags.map(t => el("li", { class: "flag", text: t }))])),
           el("td", { class: it.status === "근거 제시" ? "ok" : "flag", text: it.status }))))),
       el("p", { class: "muted", text: ai.notice + " 근거가 승인 본문에 있다는 사실이 그 근거가 해당 항목에 적합하다는 뜻은 아닙니다." }));

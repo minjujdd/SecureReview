@@ -57,3 +57,4 @@ dialog .head{background:var(--red);color:#fff;padding:12px 18px;font-weight:700}
 .steps-sub{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.steps-sub div{flex:1;min-width:120px;background:#f0f4f3;border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted)}.steps-sub div.done{background:var(--greenbg);color:var(--green)}.steps-sub div.on{background:var(--teal);color:#fff}
 .empty{padding:20px;text-align:center;color:var(--muted)}
 .login{max-width:430px;margin:8vh auto;padding:0 16px}.login .card{padding:24px}.login h1{margin:0 0 4px;font-size:26px;color:var(--dark)}.tabs{display:flex;gap:6px;margin:14px 0}.tabs button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.audit td:nth-child(-n+4){white-space:nowrap}.audit td:last-child{word-break:break-all}
