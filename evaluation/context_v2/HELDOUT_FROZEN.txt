@@ -1,0 +1,3 @@
+heldout_cases.csv SHA-256 (frozen before rule development, 2026-12-11T14:38:26+09:00)
+fe47f144bddaf69b79d07fce9cf59629ac21909344cc58ae412e1195226859ca *heldout_cases.csv
+214c50deb738202e35a7a19ac84e6ef9db906aa891c127f492595ad203033e48 *LABELING_GUIDE.md
